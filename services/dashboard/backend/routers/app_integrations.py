@@ -5,8 +5,9 @@ import re
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 
+from common_db.mailer import MailerError, send_email
 from common_db.repo.runtime import (
     get_app_integration,
     list_app_integrations,
@@ -18,12 +19,13 @@ from common_db.runtime_config import (
     decrypt_json,
     derive_key,
     invalidate_local,
+    refresh_from_session,
     android_jwt_secret_error,
     resolve_android_jwt_secret,
 )
 
 from ..auth import get_current_user
-from ..config import get_dashboard_login, get_payments_secrets_key, get_yaml_config
+from ..config import get_config, get_dashboard_login, get_payments_secrets_key, get_yaml_config
 from ..database.session import async_session
 
 router = APIRouter(prefix="/api/settings/integrations", tags=["app-integrations"])
@@ -53,6 +55,10 @@ class IntegrationsResponse(BaseModel):
 class IntegrationProviderUpdate(BaseModel):
     enabled: bool = True
     fields: dict[str, Any] = Field(default_factory=dict)
+
+
+class SmtpTestRequest(BaseModel):
+    recipient: EmailStr
 
 
 def _crypto_key() -> bytes:
@@ -143,6 +149,33 @@ async def list_providers(_: str = Depends(_admin)):
                 )
             )
     return IntegrationsResponse(providers=providers)
+
+
+@router.post("/smtp/test", status_code=204)
+async def send_smtp_test(body: SmtpTestRequest, _: str = Depends(_admin)):
+    async with async_session() as session:
+        smtp = await get_app_integration(session, "smtp")
+        if smtp and smtp.managed and not smtp.enabled:
+            raise HTTPException(status_code=409, detail="Enable the SMTP integration before testing.")
+        # A test immediately after Save must use the new host and credentials.
+        await refresh_from_session(session, force=True)
+    config = get_config()
+    if not config.get("smtp_host") or not (config.get("smtp_from") or config.get("smtp_user")):
+        raise HTTPException(status_code=409, detail="Set the SMTP host and sender before testing.")
+    try:
+        await send_email(
+            config=config,
+            to=body.recipient,
+            subject="Dashboard SMTP test",
+            text="This test email was sent from the Email tab in Dashboard settings.",
+        )
+    except (ValueError, TypeError, OverflowError) as exc:
+        raise HTTPException(status_code=422, detail="Check the saved SMTP settings.") from exc
+    except MailerError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="SMTP test failed. Check the connection settings, credentials and recipient.",
+        ) from exc
 
 
 @router.put("/{provider}", response_model=IntegrationProviderState)

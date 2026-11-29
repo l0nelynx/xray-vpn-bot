@@ -1,4 +1,4 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@xray/ui/components/card";
 import { Button } from "@xray/ui/components/button";
@@ -220,6 +220,47 @@ function RuntimeFields({
         </div>
       ))}
     </>
+  );
+}
+
+function SmtpTestCard({ saving }: { saving: boolean }) {
+  const [recipient, setRecipient] = useState("");
+  const [sending, setSending] = useState(false);
+
+  async function sendTest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sending || saving) return;
+    const address = recipient.trim();
+    setSending(true);
+    try {
+      await api.post<void>("/settings/integrations/smtp/test", { recipient: address });
+      toast.success(`SMTP server accepted the test email for ${address}.`);
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.detail : "Failed to send test email.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-sm">Test SMTP</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <form className="space-y-3" onSubmit={sendTest}>
+          <p className="text-sm text-muted-foreground">Send a test email using the saved SMTP settings.</p>
+          <div className="space-y-1.5">
+            <Label htmlFor="smtp-test-recipient">Recipient email</Label>
+            <Input id="smtp-test-recipient" type="email" required value={recipient}
+              onChange={(event) => setRecipient(event.target.value)} disabled={sending} />
+          </div>
+          <Button type="submit" disabled={saving || sending || !recipient.trim()}>
+            {sending ? "Sending…" : "Send test email"}
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -753,6 +794,7 @@ export default function WebAppSettingsPage() {
                   saving={saving}
                   onSave={saveIntegration}
                 />
+                {tab.id === "email" && <SmtpTestCard saving={saving} />}
               </div>
             )}
           </TabsContent>

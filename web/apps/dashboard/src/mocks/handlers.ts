@@ -671,6 +671,9 @@ export const handlers: HttpHandler[] = [
       ],
     }),
   ),
+  http.post(`${API}/settings/integrations/smtp/test`, () =>
+    HttpResponse.json({ detail: "SMTP delivery is unavailable in mock mode." }, { status: 503 }),
+  ),
   http.put(`${API}/settings/integrations/:provider`, async ({ request, params }) => {
     const body = (await request.json()) as { enabled: boolean; fields: Record<string, string> };
     if (params.provider === "ga4") {
