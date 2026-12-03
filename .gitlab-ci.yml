@@ -60,7 +60,7 @@ build:
     DOCKER_TLS_VERIFY: '1'
   parallel:
     matrix:
-      - NAME: [python-base, bot, support-bot, dashboard, miniapp, frontend]
+      - NAME: [python-base, bot, support-bot, dashboard, miniapp, frontend, mcp]
   before_script:
     - apk add --no-cache bash python3
     - printf '%s' "$CI_REGISTRY_PASSWORD" | docker login --username "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"

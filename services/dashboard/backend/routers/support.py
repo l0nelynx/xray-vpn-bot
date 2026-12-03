@@ -13,6 +13,7 @@ from common_db.support_workflow import metadata, record_message
 from sqlalchemy.orm import selectinload
 
 from ..auth import get_current_user
+from ..mcp_access import ticket_reference
 from ..config import get_config, get_bot_token, get_support_uploads_dir
 from ..database.models import SupportTicket, SupportMessage, User
 from ..database.session import async_session
@@ -62,9 +63,7 @@ async def list_tickets(
 ):
     async with async_session() as session:
         stmt = select(SupportTicket, User.tg_id).join(User, User.id == SupportTicket.user_id)
-        counts = dict((await session.execute(select(SupportTicket.status, func.count()).group_by(SupportTicket.status))).all())
-        counters = {"needs_reply": counts.get("open", 0) + counts.get("in_progress", 0), "waiting_user": counts.get("waiting_user", 0), "closed": counts.get("closed", 0)}
-        counters["active"] = counters["needs_reply"] + counters["waiting_user"]
+        counters = await _repo_support.queue_counts(session)
         queue_filter = {"needs_reply": SupportTicket.status.in_(("open", "in_progress")), "waiting_user": SupportTicket.status == "waiting_user", "active": SupportTicket.status != "closed", "closed": SupportTicket.status == "closed", "all": True}.get(queue)
         if queue_filter is None:
             raise HTTPException(400, "invalid queue")
@@ -123,6 +122,7 @@ async def get_ticket(ticket_id: int, _: str = Depends(get_current_user)):
         messages = sorted(ticket.messages, key=lambda m: m.id)
         return {
             **metadata(ticket, admin=True),
+            "draft_reference": ticket_reference(ticket.id),
             "id": ticket.id,
             "user_id": ticket.user_id,
             "tg_id": user.tg_id if user else None,

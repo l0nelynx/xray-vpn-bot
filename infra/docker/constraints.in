@@ -4,6 +4,7 @@
 -r requirements-base.txt
 -r ../../services/bot/requirements.txt
 -r ../../services/dashboard/backend/requirements.txt
+-r ../../services/mcp/requirements.txt
 -r ../../services/miniapp/backend/requirements.txt
 pip>=26.2.0
 setuptools>=78.1.1

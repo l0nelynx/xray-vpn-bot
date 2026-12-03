@@ -21,7 +21,9 @@ aiosend==3.0.7
 aiosignal==1.4.0
     # via aiohttp
 aiosmtplib==5.1.3
-    # via -r infra/docker/../../services/miniapp/backend/requirements.txt
+    # via
+    #   -r infra/docker/../../services/dashboard/backend/requirements.txt
+    #   -r infra/docker/../../services/miniapp/backend/requirements.txt
 aiosqlite==0.22.1
     # via -r infra/docker/requirements-base.txt
 alembic==1.20.1
@@ -33,6 +35,8 @@ annotated-types==0.8.0
 anyio==4.15.1
     # via
     #   httpx
+    #   mcp
+    #   sse-starlette
     #   starlette
     #   watchfiles
 argon2-cffi==25.1.0
@@ -46,7 +50,10 @@ arq==0.28.0
 asyncpg==0.32.0
     # via -r infra/docker/requirements-base.txt
 attrs==26.1.0
-    # via aiohttp
+    # via
+    #   aiohttp
+    #   jsonschema
+    #   referencing
 boolean-py==5.0
     # via license-expression
 cachecontrol==0.14.4
@@ -96,6 +103,7 @@ dnspython==2.9.2
     # via email-validator
 email-validator==2.3.0
     # via
+    #   -r infra/docker/../../services/dashboard/backend/requirements.txt
     #   -r infra/docker/../../services/miniapp/backend/requirements.txt
     #   pydantic
 fastapi==0.162.0
@@ -145,9 +153,13 @@ httpx==0.28.1
     # via
     #   -r infra/docker/../../services/bot/requirements.txt
     #   -r infra/docker/../../services/dashboard/backend/requirements.txt
+    #   -r infra/docker/../../services/mcp/requirements.txt
     #   -r infra/docker/../../services/miniapp/backend/requirements.txt
+    #   mcp
     #   rapid-api-client
     #   remnawave-api
+httpx-sse==0.4.3
+    # via mcp
 idna==3.20
     # via
     #   anyio
@@ -157,6 +169,10 @@ idna==3.20
     #   yarl
 iniconfig==2.3.1
     # via pytest
+jsonschema==4.26.0
+    # via mcp
+jsonschema-specifications==2025.9.1
+    # via jsonschema
 license-expression==30.4.4
     # via cyclonedx-python-lib
 limits==5.8.0
@@ -172,6 +188,8 @@ markdown-it-py==4.2.0
     # via rich
 markupsafe==3.0.4
     # via mako
+mcp==1.30.0
+    # via -r infra/docker/../../services/mcp/requirements.txt
 mdurl==0.1.2
     # via markdown-it-py
 msgpack==1.2.4
@@ -245,13 +263,16 @@ pydantic==2.12.5
     #   aiosend
     #   fastapi
     #   heleket-sdk
+    #   mcp
     #   pydantic-settings
     #   rapid-api-client
     #   remnawave-api
 pydantic-core==2.41.5
     # via pydantic
 pydantic-settings==2.16.2
-    # via -r infra/docker/../../services/bot/requirements.txt
+    # via
+    #   -r infra/docker/../../services/bot/requirements.txt
+    #   mcp
 pygments==2.21.0
     # via
     #   pytest
@@ -260,6 +281,7 @@ pyjwt==2.15.1
     # via
     #   -r infra/docker/../../services/dashboard/backend/requirements.txt
     #   -r infra/docker/../../services/miniapp/backend/requirements.txt
+    #   mcp
     #   redis
 pyparsing==3.3.3
     # via
@@ -273,7 +295,11 @@ python-dotenv==1.2.4
     #   pydantic-settings
     #   uvicorn
 python-multipart==0.0.32
-    # via -r infra/docker/requirements-base.txt
+    # via
+    #   -r infra/docker/requirements-base.txt
+    #   mcp
+pywin32==312 ; sys_platform == 'win32'
+    # via mcp
 pyyaml==6.0.3
     # via
     #   -r infra/docker/requirements-base.txt
@@ -284,6 +310,10 @@ redis==5.3.1
     # via
     #   -r infra/docker/requirements-base.txt
     #   arq
+referencing==0.37.0
+    # via
+    #   jsonschema
+    #   jsonschema-specifications
 remnawave-api==3.5.0
     # via -r infra/docker/requirements-base.txt
 requests==2.34.2
@@ -296,6 +326,10 @@ requests==2.34.2
     #   pip-audit
 rich==15.0.0
     # via pip-audit
+rpds-py==2026.9.1
+    # via
+    #   jsonschema
+    #   referencing
 setuptools==84.2.1
     # via -r infra/docker/constraints.in
 slowapi==0.1.10
@@ -308,10 +342,14 @@ sqlalchemy==2.1.6
     # via
     #   -r infra/docker/requirements-base.txt
     #   alembic
+sse-starlette==3.7.1
+    # via mcp
 starlette==1.10.0
     # via
     #   -r infra/docker/requirements-base.txt
     #   fastapi
+    #   mcp
+    #   sse-starlette
 tinycss2==1.5.1
     # via
     #   cairosvg
@@ -327,6 +365,7 @@ typing-extensions==4.16.0
     #   anyio
     #   fastapi
     #   limits
+    #   mcp
     #   opentelemetry-api
     #   pydantic
     #   pydantic-core
@@ -336,6 +375,7 @@ typing-extensions==4.16.0
 typing-inspection==0.4.4
     # via
     #   fastapi
+    #   mcp
     #   pydantic
     #   pydantic-settings
 uritemplate==4.2.0
@@ -347,7 +387,10 @@ urllib3==2.8.0
 uv==0.13.6
     # via -r infra/docker/constraints.in
 uvicorn==0.54.0
-    # via -r infra/docker/requirements-base.txt
+    # via
+    #   -r infra/docker/../../services/mcp/requirements.txt
+    #   -r infra/docker/requirements-base.txt
+    #   mcp
 uvloop==0.23.0 ; platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32'
     # via uvicorn
 watchfiles==1.3.0

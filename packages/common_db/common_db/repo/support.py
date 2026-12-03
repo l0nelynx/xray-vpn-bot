@@ -22,6 +22,16 @@ from sqlalchemy.orm import selectinload
 from ..models import SupportAttachment, SupportMessage, SupportTicket
 
 
+async def queue_counts(session: AsyncSession) -> dict[str, int]:
+    totals = dict((await session.execute(
+        select(SupportTicket.status, func.count()).group_by(SupportTicket.status)
+    )).all())
+    needs_reply = totals.get("open", 0) + totals.get("in_progress", 0)
+    waiting = totals.get("waiting_user", 0)
+    return {"needs_reply": needs_reply, "waiting_user": waiting,
+            "closed": totals.get("closed", 0), "active": needs_reply + waiting}
+
+
 # --- single-row lookups ---------------------------------------------------
 
 

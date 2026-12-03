@@ -172,11 +172,13 @@ services:
     networks:
       - backend-network
       - data-network
+      - mcp-network
     ports:
       - '127.0.0.1:8080:8000'
     environment:
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-xray}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-xray_vpn_bot}
       - CONFIG_PATH=/app/config.yml
+      - MCP_DASHBOARD_TOKEN=${MCP_DASHBOARD_TOKEN:-}
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
       - API_HEALTH_ENABLED=${API_HEALTH_ENABLED:-1}
     restart: unless-stopped
@@ -196,6 +198,27 @@ services:
       resources:
         limits:
           memory: 384M
+  mcp:
+    profiles: ["mcp"]
+    image: ${REGISTRY:-ghcr.io/l0nelynx/}mcp:${IMAGE_TAG:-staging}
+    build:
+      context: .
+      dockerfile: infra/docker/mcp.Dockerfile
+    environment:
+      - XRAY_MCP_TOKEN=${XRAY_MCP_TOKEN:-}
+      - MCP_DASHBOARD_TOKEN=${MCP_DASHBOARD_TOKEN:-}
+    networks:
+      - mcp-network
+    ports:
+      - "127.0.0.1:8765:8765"
+    depends_on:
+      dashboard:
+        condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    logging: *default-logging
   crm-worker:
     container_name: crm-worker
     image: ${REGISTRY:-ghcr.io/l0nelynx/}dashboard:${IMAGE_TAG:-staging}
@@ -304,6 +327,7 @@ services:
         limits:
           memory: 64M
 networks:
+  mcp-network: {}
   # Edge network — nginx is attached here and proxies to the app backends.
   backend-network:
     name: backend-network

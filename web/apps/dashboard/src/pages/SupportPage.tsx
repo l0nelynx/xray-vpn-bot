@@ -483,6 +483,19 @@ function Conversation({
             <User size={14} />
             {ticket.username || ticket.tg_id || "Customer"}
           </Button>
+          {ticket.draft_reference && (
+            <Button size="sm" variant="outline" onClick={async () => {
+              const prompt = `Prepare a reply draft for ticket #${id} in the customer's language. Use the xray MCP tool get_ticket_context with this reference: ${ticket.draft_reference}`;
+              try {
+                await navigator.clipboard.writeText(prompt);
+                toast.success("Paste the request into Codex");
+              } catch {
+                toast.error("Clipboard unavailable. Allow clipboard access and retry.");
+              }
+            }}>
+              Copy request for Codex
+            </Button>
+          )}
         </div>
         {Object.keys(ticket.context || {}).length > 0 && (
           <details className="mt-3 text-xs text-muted-foreground">

@@ -16,7 +16,8 @@ ENV PYTHONUNBUFFERED=1 \
     UV_NO_CACHE=1
 
 # Runtime libs needed by all backends (curl for healthchecks, libpq for psycopg2).
-RUN apk upgrade --no-cache && apk add --no-cache curl libpq
+RUN apk upgrade --no-cache && apk add --no-cache curl libpq \
+    'busybox>=1.37.0-r32' 'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0'
 
 # Common third-party deps — single source of truth for these versions.
 COPY infra/docker/requirements-base.txt /tmp/requirements-base.txt

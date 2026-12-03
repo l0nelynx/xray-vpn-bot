@@ -39,6 +39,7 @@ from .routers import (
     giveaways,
     api_health,
     branding,
+    mcp_reads,
 )
 
 BASE_PATH = "/bot/dashboard"
@@ -129,6 +130,7 @@ app.add_middleware(
 )
 
 # Routers
+app.include_router(mcp_reads.router)
 app.include_router(users.router, prefix=BASE_PATH)
 app.include_router(transactions.router, prefix=BASE_PATH)
 app.include_router(stats.router, prefix=BASE_PATH)

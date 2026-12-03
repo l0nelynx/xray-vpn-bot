@@ -528,6 +528,7 @@ export interface SupportMessageItem {
 }
 
 export interface SupportTicketDetail extends SupportTicketSummary {
+  draft_reference?: string | null;
   messages: SupportMessageItem[];
 }
 

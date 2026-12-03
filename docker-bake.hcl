@@ -1,7 +1,7 @@
 // Backend targets consume the base built from this checkout, including on PRs.
 // No dependency on a mutable registry staging/latest tag between CI jobs.
 group "default" {
-  targets = ["bot", "dashboard", "miniapp", "frontend"]
+  targets = ["bot", "dashboard", "miniapp", "frontend", "mcp"]
 }
 
 target "_common" {
@@ -47,4 +47,10 @@ target "frontend" {
   inherits = ["_common"]
   dockerfile = "infra/docker/frontend.Dockerfile"
   tags = ["local/frontend:check"]
+}
+
+target "mcp" {
+  inherits = ["_common"]
+  dockerfile = "infra/docker/mcp.Dockerfile"
+  tags = ["local/mcp:check"]
 }

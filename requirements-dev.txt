@@ -2,6 +2,7 @@
 -r infra/docker/requirements-base.txt
 -r services/bot/requirements.txt
 -r services/dashboard/backend/requirements.txt
+-r services/mcp/requirements.txt
 -r services/miniapp/backend/requirements.txt
 -e packages/common_db
 -e packages/remnawave_client

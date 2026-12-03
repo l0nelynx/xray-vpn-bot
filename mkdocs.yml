@@ -65,6 +65,7 @@ nav:
   - Components:
       - Seller bot: seller-bot.md
       - Dashboard: dashboard.md
+      - Codex MCP: mcp.md
       - MiniApp: miniapp.md
       - Web portal: web-portal.md
       - Android API: android-api.md

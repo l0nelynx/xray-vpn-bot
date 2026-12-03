@@ -157,6 +157,7 @@ jobs:
             | dashboard | `ghcr.io/${{ github.repository_owner }}/dashboard:${{ needs.meta.outputs.version }}` | `docker.io/${{ secrets.DOCKERHUB_USERNAME }}/dashboard:${{ needs.meta.outputs.version }}` |
             | miniapp | `ghcr.io/${{ github.repository_owner }}/miniapp:${{ needs.meta.outputs.version }}` | `docker.io/${{ secrets.DOCKERHUB_USERNAME }}/miniapp:${{ needs.meta.outputs.version }}` |
             | frontend | `ghcr.io/${{ github.repository_owner }}/frontend:${{ needs.meta.outputs.version }}` | `docker.io/${{ secrets.DOCKERHUB_USERNAME }}/frontend:${{ needs.meta.outputs.version }}` |
+              | mcp | `ghcr.io/${{ github.repository_owner }}/mcp:${{ needs.meta.outputs.version }}` | `docker.io/${{ secrets.DOCKERHUB_USERNAME }}/mcp:${{ needs.meta.outputs.version }}` |
             | python-base | `ghcr.io/${{ github.repository_owner }}/python-base:${{ needs.meta.outputs.version }}` | `docker.io/${{ secrets.DOCKERHUB_USERNAME }}/python-base:${{ needs.meta.outputs.version }}` |
 
             **Deploy:** set `IMAGE_TAG=${{ needs.meta.outputs.version }}` in `.env` and run `docker compose pull`.
