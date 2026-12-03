@@ -1,18 +1,19 @@
-# Подключение Codex к Dashboard
+# Connect Codex to Dashboard
 
-Codex подключается к сервису `mcp` по Streamable HTTP. Сервис читает четыре представления внутреннего API Dashboard. Ключ OpenAI API для этой интеграции не требуется, если вы уже используете Codex через аккаунт ChatGPT.
+Codex connects to the `mcp` service over Streamable HTTP. The service reads four views from Dashboard's internal API. Operators who sign in to Codex with ChatGPT can use this integration without an OpenAI API key.
 
-## Запуск
+## Start the services
 
-1. Обновите Dashboard, frontend и MCP до одной версии. В существующий серверный `.env` добавьте две разные случайные строки. Для генерации каждой можно выполнить `openssl rand -hex 32`. Значение `XRAY_MCP_TOKEN` понадобится на компьютере оператора. Значение `MCP_DASHBOARD_TOKEN` остаётся на сервере и используется между контейнерами.
-2. Для опубликованной версии выполните команды ниже из каталога с Compose. Команда `up` применит новые настройки Dashboard. Обычная установка без профиля и ключей продолжит работать без MCP.
+1. Use the same release for Dashboard, frontend and MCP. Add two different random secrets to the server's existing `.env` file. Run `openssl rand -hex 32` once for each secret. Set `XRAY_MCP_TOKEN` to the client token that operators will use on their computers. Set `MCP_DASHBOARD_TOKEN` to the server-side token that the MCP container uses to reach Dashboard.
+2. For HTTPS access, also set `MCP_PUBLIC_HOST` to the hostname in the Dashboard address bar. For example, use `MCP_PUBLIC_HOST=dashboard.example.com` for `https://dashboard.example.com/bot/dashboard/`. The MCP endpoint is then `https://dashboard.example.com/bot/dashboard/internal/mcp`.
+3. From the directory containing the updated Compose file, pull and start the published images. Compose applies the settings and connects the services to their networks.
 
    ```sh
    docker compose --profile mcp pull dashboard frontend mcp
    docker compose --profile mcp up -d dashboard frontend mcp
    ```
 
-   Чтобы запустить исходники **до публикации образов**, сначала соберите базовый образ этого checkout, затем соберите и запустите три сервиса.
+   To test a checkout before its images are published, build the shared base image first, then build and start the three services.
 
    ```sh
    docker compose --profile build build base
@@ -20,33 +21,46 @@ Codex подключается к сервису `mcp` по Streamable HTTP. С�
    docker compose --profile mcp up -d dashboard frontend mcp
    ```
 
-3. Порт 8765 слушает на loopback Docker-хоста. Если проект работает на VPS, на компьютере с Codex откройте туннель и оставьте его запущенным. Замените `operator@vpn-host` своим SSH-адресом. Если Codex и Compose работают на одном компьютере, пропустите этот шаг.
+The HTTPS proxy must forward the full `/bot/dashboard/` path to `frontend:80` and preserve the public `Host` and the `Authorization` header. The frontend nginx forwards the exact MCP path to `mcp:8765/mcp`. Compose binds host port 8765 to loopback. See the [edge nginx configuration](deployment.md#reverse-proxy).
 
-   ```sh
-   ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8765:127.0.0.1:8765 operator@vpn-host
-   ```
+## Configure Codex
 
-## Настройка Codex
+Set `XRAY_MCP_TOKEN` in the environment that launches Codex. On Windows, open **Edit environment variables for your account**, add the variable with the client token as its value, then fully quit and restart Codex. Keep the token out of chat messages.
 
-Задайте `XRAY_MCP_TOKEN` в окружении, из которого запускается Codex. Для приложения на Windows можно добавить пользовательскую переменную через «Изменение переменных среды текущего пользователя», затем полностью закрыть и снова открыть Codex. В переменную скопируйте только значение одноимённого клиентского токена. В чате токен вводить не нужно.
+Replace `dashboard.example.com` with your Dashboard hostname and run:
 
 ```sh
-codex mcp add xray --url http://127.0.0.1:8765/mcp --bearer-token-env-var XRAY_MCP_TOKEN
+codex mcp add xray --url https://dashboard.example.com/bot/dashboard/internal/mcp --bearer-token-env-var XRAY_MCP_TOKEN
 ```
 
-Откройте новый чат Codex и спросите «Через xray проверь состояние сервисов и скажи, сколько тикетов ждут ответа». Команда `/mcp` показывает загруженные инструменты. Если соединение отклонено, проверьте туннель и `docker compose --profile mcp ps`. Ответ HTTP 401 означает, что требуется проверить клиентский токен и окружение приложения. [Документация Codex](https://developers.openai.com/codex/mcp)
+Open a new Codex chat and ask, “Use xray to check the services and tell me how many tickets need a reply.” Use `/mcp` to see which tools loaded. See the [Codex MCP documentation](https://developers.openai.com/codex/mcp).
 
-## Что видит оператор
-
-| Инструмент | Результат |
+| Symptom | What to check |
 | --- | --- |
-| `get_service_status` | Последняя проверка API бота, MiniApp и Dashboard и время замера. При отсутствии проверки или возрасте более трёх минут состояние будет `unknown`. Это проверки API приложения, а не диагностика VPN-туннеля клиента. |
-| `get_user_counts` | Число зарегистрированных пользователей и пользователей с действующей оплаченной транзакцией по правилам Dashboard. |
-| `get_support_queue` | Число активных, ожидающих ответа оператора, ожидающих клиента и закрытых обращений. |
-| `get_ticket_context` | Тема, статус, признак действующей оплаченной транзакции владельца и до 12 последних публичных сообщений. |
+| HTTP 401 | Verify the client token in the Codex environment and check that nginx forwards the `Authorization` header. |
+| HTTP 421 | Compare the forwarded `Host` with `MCP_PUBLIC_HOST`. |
+| HTTP 502 | Run `docker compose --profile mcp ps` and check connectivity between frontend and MCP. |
+| Dashboard HTML instead of an MCP response | Check the frontend image version and make sure the edge proxy forwards the full path. |
 
-Для черновика откройте тикет в Dashboard и нажмите **Copy request for Codex**. Вставьте команду в новый чат Codex для этого обращения. В команде есть подписанное разрешение на чтение выбранного тикета сроком на 10 минут. Если оно истекло, обновите карточку и скопируйте команду снова. Прочитайте черновик, перенесите его в поле ответа, отредактируйте и нажмите **Send** в Dashboard. Чтение через MCP не меняет очередь или статус прочтения.
+For local access, use `http://127.0.0.1:8765/mcp`. You can also use that URL on your workstation through an SSH tunnel to the Docker host. Replace `operator@vpn-host` with your SSH destination. You can leave `MCP_PUBLIC_HOST` empty for either loopback setup.
 
-Dashboard передаёт ограниченную текстовую выдержку. Внутренние заметки, авторы, вложения, полные карточки пользователей и URL вложений исключены из выборки. В теме и сообщениях фильтр сохраняет обычные слова и короткие числа, удаляет ссылки и похожие на учётные данные фрагменты. Часть технических деталей при этом может потеряться. Свободный текст всё ещё может содержать персональные сведения, например написанное словами имя. Текст остаётся недоверенным после фильтрации.
+```sh
+ssh -N -L 127.0.0.1:8765:127.0.0.1:8765 operator@vpn-host
+```
 
-У MCP нет инструмента отправки ответа. Для работы с тикетами используйте отдельный чат в пустой рабочей папке с ограниченными правами, без инструментов управления продакшеном, почтой или браузером с открытой админской сессией. Возможности самого клиента Codex определяются его настройками. Каждый владелец клиентского токена может читать сводки, а для чтения переписки дополнительно требуется разрешение из карточки. Для отзыва общего доступа смените клиентский токен и пересоздайте MCP-контейнер.
+## Available tools
+
+| Tool | Result |
+| --- | --- |
+| `get_service_status` | Latest API health check and timestamp for the bot, MiniApp and Dashboard. A missing check or one older than three minutes returns `unknown`. These checks cover the application APIs. Client VPN connectivity requires separate diagnostics. |
+| `get_user_counts` | Number of registered users and number with a current paid transaction according to Dashboard. |
+| `get_support_queue` | Counts of active tickets, tickets needing an operator reply, tickets waiting for the customer and closed tickets. |
+| `get_ticket_context` | Subject, status, whether the ticket owner has a current paid transaction, and up to 12 recent public messages. |
+
+## Draft a support reply
+
+Open the ticket in Dashboard and select **Copy request for Codex**. Paste the request into a new Codex chat for that ticket. It includes a signed reference valid for ten minutes. If the reference expires, refresh the ticket and copy the request again. Review the draft, paste it into the reply field in Dashboard, edit it and select **Send**. Reading a ticket through MCP preserves its queue position and read status.
+
+Dashboard excludes internal notes, authors, attachments, attachment URLs and full user profiles from the excerpt. The filter keeps ordinary words and short numbers and removes links and strings that resemble credentials. This can remove technical details. Free text can still contain personal information such as a customer's name. Treat it as untrusted input even after filtering.
+
+Use a separate chat in an empty workspace with limited permissions for support work. Keep production administration tools, email and browsers with active admin sessions outside that workspace. Codex settings control which other tools the client can use. MCP itself provides read-only tools. A client token grants access to the summaries. Reading a conversation also requires the signed reference from the ticket. To revoke shared access, rotate the client token and recreate the MCP container.

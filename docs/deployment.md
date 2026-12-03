@@ -342,6 +342,7 @@ The edge nginx terminates TLS and routes by URL prefix. Every API path is under
 | Path | Target |
 |------|--------|
 | `/bot/dashboard/api/…` | `dashboard:8000` |
+| `/bot/dashboard/internal/mcp` | `frontend:80`, then `mcp:8765/mcp` ([setup](mcp.md)) |
 | `/bot/dashboard/…` | `frontend:80` |
 | `/bot/miniapp/api/…` | `miniapp:8001` |
 | `/bot/miniapp/…` | `frontend:80` |

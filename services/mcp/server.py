@@ -2,10 +2,12 @@
 
 import hmac
 import os
+import re
 from typing import Annotated
 
 import httpx
 from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from pydantic import Field
 from starlette.datastructures import Headers
@@ -35,8 +37,20 @@ def create_app():
     if client_token == internal_token:
         raise RuntimeError("Configure distinct MCP tokens")
     base_url = os.environ.get("DASHBOARD_INTERNAL_URL", "http://dashboard:8000").rstrip("/")
+    security = TransportSecuritySettings(
+        allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*"],
+        allowed_origins=["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*"],
+    )
+    public_host = os.environ.get("MCP_PUBLIC_HOST", "").strip().lower()
+    if public_host:
+        label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+        if len(public_host) > 253 or not re.fullmatch(rf"{label}(?:\.{label})*", public_host):
+            raise RuntimeError("MCP_PUBLIC_HOST must be an exact hostname without scheme, port or path")
+        security.allowed_hosts.append(public_host)
+        security.allowed_origins.append(f"https://{public_host}")
     server = FastMCP(
         "xray",
+        transport_security=security,
         stateless_http=True,
         json_response=True,
         max_request_body_size=32768,

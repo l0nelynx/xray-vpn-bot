@@ -9,7 +9,7 @@ by a **FastAPI JSON API** at `/bot/dashboard/api/`.
 - Frontend: `web/apps/dashboard/`
 - Backend: `services/dashboard/backend/`
 
-Для доступа из Codex и черновиков ответов см. [подключение MCP](mcp.md).
+To connect Codex and draft support replies, see the [MCP setup guide](mcp.md).
 
 ## Access & authentication
 

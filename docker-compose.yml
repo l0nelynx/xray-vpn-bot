@@ -206,9 +206,11 @@ services:
       dockerfile: infra/docker/mcp.Dockerfile
     environment:
       - XRAY_MCP_TOKEN=${XRAY_MCP_TOKEN:-}
+      - MCP_PUBLIC_HOST=${MCP_PUBLIC_HOST:-}
       - MCP_DASHBOARD_TOKEN=${MCP_DASHBOARD_TOKEN:-}
     networks:
       - mcp-network
+      - mcp-ingress
     ports:
       - "127.0.0.1:8765:8765"
     depends_on:
@@ -307,11 +309,10 @@ services:
     build:
       context: .
       dockerfile: infra/docker/frontend.Dockerfile
-    # Static-only web tier: serves both built SPAs. All routing lives in the edge
-    # nginx, which proxies static requests to `frontend:80` and API/webhooks
-    # straight to the backends — so this container has no backend dependency.
+    # The optional MCP upstream is resolved only when its dashboard URL is used.
     networks:
       - backend-network
+      - mcp-ingress
     ports:
       - '127.0.0.1:8088:80'
     restart: unless-stopped
@@ -328,6 +329,8 @@ services:
           memory: 64M
 networks:
   mcp-network: {}
+  mcp-ingress:
+    internal: true
   # Edge network — nginx is attached here and proxies to the app backends.
   backend-network:
     name: backend-network

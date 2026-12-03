@@ -94,7 +94,7 @@ Full MiniApp guide: **[miniapp.md](miniapp.md)**.
 
 ### Frontend
 nginx image that bakes in both built SPAs (`web/apps/*`) and serves them as
-static files. It does **no** proxying — all routing is owned by the edge nginx.
+static files. It proxies the exact Dashboard MCP endpoint to the optional MCP service.
 
 ## Shared code
 
@@ -121,10 +121,11 @@ defined once and consumed by every service:
 
 ## Networking
 
-Two Docker networks (see [deployment.md](deployment.md)):
+Docker networks used by these services (see [deployment.md](deployment.md)):
 
 - **backend-network** (external) — the edge; reverse-proxy nginx, app backends
   and `frontend` live here.
+- **mcp-ingress** connects the frontend to MCP. **mcp-network** connects MCP to Dashboard.
 - **data-network** — PostgreSQL and DB-connected backends. Postgres is **not**
   on `backend-network`, so it is not reachable from the edge nginx. The network
   is **not** marked `internal: true` in compose so Postgres remains reachable on
@@ -138,6 +139,7 @@ The edge nginx terminates TLS and routes by URL prefix (every API path is under
 | Path | Target |
 |------|--------|
 | `/bot/dashboard/api/…` | `dashboard:8000` |
+| `/bot/dashboard/internal/mcp` | `frontend:80` → `mcp:8765/mcp` |
 | `/bot/dashboard/…` | `frontend:80` (dashboard SPA) |
 | `/bot/miniapp/api/…` | `miniapp:8001` |
 | `/bot/miniapp/…` | `frontend:80` (miniapp SPA) |

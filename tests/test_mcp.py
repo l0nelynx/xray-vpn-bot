@@ -250,6 +250,36 @@ def test_excerpt_removes_credentials_and_links(value):
     assert mcp_reads.excerpt(value) == "[redacted]"
 
 
+@pytest.mark.parametrize(
+    "configured,host,origin,expected",
+    [
+        ("panel.example", "panel.example", None, 200),
+        ("panel.example", "panel.example", "https://panel.example", 200),
+        ("panel.example", "other.example", None, 421),
+        ("panel.example", "panel.example", "https://other.example", 403),
+        ("", "panel.example", None, 421),
+        ("", "127.0.0.1:8765", None, 200),
+    ],
+)
+def test_proxy_host_and_origin(monkeypatch, configured, host, origin, expected):
+    from starlette.testclient import TestClient
+
+    token = "external-" * 5
+    monkeypatch.setenv("XRAY_MCP_TOKEN", token)
+    monkeypatch.setenv("MCP_DASHBOARD_TOKEN", "internal-" * 5)
+    monkeypatch.setenv("MCP_PUBLIC_HOST", configured)
+    headers = {"Host": host, "Authorization": f"Bearer {token}",
+               "Accept": "application/json, text/event-stream"}
+    if origin:
+        headers["Origin"] = origin
+    with TestClient(create_app()) as client:
+        response = client.post("/mcp", headers=headers,
+                               json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    assert response.status_code == expected
+    if expected == 200:
+        assert len(response.json()["result"]["tools"]) == 4
+
+
 def test_server_requires_independent_tokens(monkeypatch):
     monkeypatch.delenv("XRAY_MCP_TOKEN", raising=False)
     monkeypatch.delenv("MCP_DASHBOARD_TOKEN", raising=False)
