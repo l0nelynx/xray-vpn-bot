@@ -47,7 +47,7 @@ email (содержит `@`), либо username, прописанные в Remna
 // request
 {
   "short_uuid": "<remnawave short uuid>",
-  "identifier": "user@example.com"   // или "user_at_example_com" (username)
+  "identifier": "user@example.com"   // or "user_at_example_com" (username)
 }
 ```
 
@@ -81,8 +81,8 @@ email/password для входа.
 // request
 {
   "short_uuid": "<remnawave short uuid>",
-  "identifier": "user@example.com",   // существующий email/username в Remnawave
-  "acc_email":  "new@example.com",    // email для логина в Android (может отличаться)
+  "identifier": "user@example.com",   // Existing Remnawave email or username
+  "acc_email":  "new@example.com",    // Android login email (may differ)
   "password":   "min8chars"
 }
 ```
@@ -129,7 +129,7 @@ Remnawave-identifier. По shortID из subscription-ссылки сервер �
 #### POST /claim/resolve
 
 ```jsonc
-// request — одно из двух полей
+// Request with one of the two fields
 { "short_uuid": "<remnawave short uuid>" }
 { "url": "https://<subscription_host>/<short_uuid>" }
 ```
@@ -139,7 +139,7 @@ Remnawave-identifier. По shortID из subscription-ссылки сервер �
 ```jsonc
 {
   "status": "ready_login | needs_password | rw_only",
-  "email_hint": "u***@ex***.com",   // null, если deliverable email неизвестен
+  "email_hint": "u***@ex***.com",   // null if no deliverable email is known
   "has_telegram": false,
   "claim_token": "<jwt, TTL 15 мин>",
   "subscription_url": "https://...",
@@ -194,9 +194,9 @@ deliverable mailbox — клиент идёт в регистрацию без O
 ```jsonc
 {
   "claim_token": "<jwt>",
-  "code": "123456",                 // обязателен, если resolve вернул email_hint
+  "code": "123456",                 // Required if resolve returned email_hint
   "new_password": "min8chars",
-  "acc_email": "login@example.com"  // обязателен для rw_only
+  "acc_email": "login@example.com"  // Required for rw_only
 }
 ```
 
@@ -278,7 +278,7 @@ legacy Desktop) и обменивает на обычную пару токен�
   "access_token": "<jwt>",
   "refresh_token": "<opaque>",
   "token_type": "Bearer",
-  "expires_in": 900            // сек, TTL access-токена
+  "expires_in": 900            // Access token lifetime in seconds
 }
 
 // UserSummary
@@ -316,7 +316,7 @@ Refresh — opaque, TTL по умолчанию 60 дней (`android_refresh_tt
 ### Тела запросов
 
 ```jsonc
-// /email/send-code            — без тела
+// /email/send-code takes no request body
 // /email/verify
 { "code": "123456" }
 
@@ -377,7 +377,7 @@ amount/currency/method/days и delivery squad сервер достаёт сам
       "id": 1,
       "parent_id": null,
       "text": "Premium",
-      "action": "buttons",            // группа — раскрывает children
+      "action": "buttons",            // Group node that expands to show its children
       "invoice": null,
       "children": [
         {
@@ -386,9 +386,9 @@ amount/currency/method/days и delivery squad сервер достаёт сам
           "text": "30 дней — 199 ₽",
           "action": "invoice",
           "invoice": {
-            "provider": "apay",       // только для отображения цены/способа
-            "amount": 199.0,          // в UI; в /invoice ничего из этого
-            "currency": "RUB",        // не передаётся
+            "provider": "apay",       // Display the payment method and price in the UI.
+            "amount": 199.0,          // Read the amount and currency from the menu.
+            "currency": "RUB",        // Omit these fields from /invoice requests.
             "method": null,
             "days": 30,
             "tariff_slug": "premium_30"
@@ -409,8 +409,8 @@ amount/currency/method/days и delivery squad сервер достаёт сам
 
 ```jsonc
 {
-  "node_id": 7,                       // id узла из /menu (action=invoice)
-  "description": "30 дней Premium"    // опционально, для отображения в банке
+  "node_id": 7,                       // Node ID from /menu (action=invoice)
+  "description": "30 дней Premium"    // Optional description shown by the bank
 }
 ```
 
@@ -423,10 +423,10 @@ amount/currency/method/days и delivery squad сервер достаёт сам
 {
   "provider": "apay",
   "invoice_id": "...",
-  "url": "https://...",                // открыть в WebView/браузере
+  "url": "https://...",                // Open in a WebView or browser
   "amount": 199.0,
   "currency": "RUB",
-  "transaction_id": "<uuid>",          // запомнить, опрашивать /transactions/{id}
+  "transaction_id": "<uuid>",          // Save this ID to poll /transactions/{id}
   "payment_method": "card"
 }
 ```
@@ -446,7 +446,7 @@ amount/currency/method/days и delivery squad сервер достаёт сам
 {
   "transaction_id": "...",
   "status": "pending|success|failed",
-  "delivery_status": 0,                // 1 ⇒ подписка выдана в Remnawave
+  "delivery_status": 0,                // 1 means Remnawave provisioned the subscription
   "payment_method": "card",
   "amount": 199.0,
   "days_ordered": 30,
@@ -479,7 +479,7 @@ amount/currency/method/days и delivery squad сервер достаёт сам
   "state": "ACTIVE|IN_GRACE_PERIOD|ON_HOLD|...",
   "expiry_time": "2026-06-04T10:00:00Z",
   "auto_renewing": true,
-  "delivered": true                    // прошла ли провижинг в Remnawave
+  "delivered": true                    // Whether Remnawave provisioning succeeded
 }
 ```
 
@@ -515,7 +515,7 @@ amount/currency/method/days и delivery squad сервер достаёт сам
     "id": 42,
     "email": "user@example.com",
     "email_verified": true,
-    "tg_id": null,                     // null если не привязан Telegram
+    "tg_id": null,                     // null if Telegram is not linked
     "language": "ru"
   },
   "subscription": {
@@ -523,11 +523,11 @@ amount/currency/method/days и delivery squad сервер достаёт сам
     "status": "active|expired|disabled|null",
     "days_left": 12,
     "expire_iso": "2026-05-17T10:00:00+00:00",
-    "data_limit_gb": 0,                // 0 = безлимит
+    "data_limit_gb": 0,                // 0 means unlimited
     "traffic_used_gb": 3,
     "devices_count": 1,
     "subscription_url": "https://...", // VLESS subscription URL
-    "source": "remnawave"              // или "google_play" если IAP перебивает
+    "source": "remnawave"              // "google_play" when IAP takes precedence
   },
   "links": {
     "bot_url": "https://t.me/yourbot",
@@ -575,7 +575,7 @@ DELETE `/devices/{hwid}` → **204**, либо **502 `device_delete_failed`**.
       "expires_at": "2026-07-03T20:00:00",
       "user_agent": "okhttp/5.0.0",
       "ip": "1.2.3.4",
-      "current": null                  // family_id пока не пробрасывается в JWT
+      "current": null                  // The JWT currently omits family_id
     }
   ]
 }
@@ -668,27 +668,27 @@ UX: открыть `deep_link` системным интентом → бот в
 В `config.yml` (или Dashboard):
 
 ```yaml
-# обязательно
+# Required
 android_jwt_secret: "<≥32 байта>"        # python -c "import secrets; print(secrets.token_urlsafe(48))"
 smtp_host: "..."
 smtp_port: 587
 smtp_user: "..."
 smtp_password: "..."
-smtp_from: "noreply@yourdomain"          # опционально, иначе = smtp_user
+smtp_from: "noreply@yourdomain"          # Optional. Defaults to smtp_user.
 
-# опционально, дефолты в скобках
-android_access_ttl: 900                  # (15 мин)
-android_refresh_ttl: 5184000             # (60 дней)
+# Optional settings with defaults in parentheses
+android_access_ttl: 900                  # (15 minutes)
+android_refresh_ttl: 5184000             # (60 days)
 android_jwt_issuer: "xray-vpn-bot"
 email_code_ttl: 900
 email_code_max_attempts: 5
 
-# Google Play IAP — package/rtdn в Dashboard; SA JSON предпочтительно вставить в UI
+# Set the Google Play package and RTDN in Dashboard. Prefer pasting the service account JSON in the UI.
 google_play_package_name: "com.example.app"
 google_play_service_account_path: "/run/secrets/play-sa.json"  # fallback path
 google_play_rtdn_token: "<random>"
 
-# FCM push — project id + SA JSON в Dashboard → Push/Play (path = fallback)
+# Set the FCM project ID and service account JSON under Dashboard > Push/Play. The file path is a fallback.
 fcm_project_id: "your-firebase-project-id"
 fcm_service_account_path: "/app/fcm-sa.json"
 ```

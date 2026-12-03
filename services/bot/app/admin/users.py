@@ -45,7 +45,7 @@ async def _build_users_list(page: int, sort: str, search: str):
             )
         ])
 
-    # Навигация
+    # Navigation
     nav_row = []
     if page > 0:
         nav_row.append(InlineKeyboardButton(text="◀", callback_data=_make_cb(page - 1, sort, search)))
@@ -54,7 +54,7 @@ async def _build_users_list(page: int, sort: str, search: str):
         nav_row.append(InlineKeyboardButton(text="▶", callback_data=_make_cb(page + 1, sort, search)))
     buttons.append(nav_row)
 
-    # Кнопки сортировки
+    # Sort buttons
     sort_row = []
     for key, label in SORT_LABELS.items():
         marker = "• " if key == sort else ""
@@ -65,7 +65,7 @@ async def _build_users_list(page: int, sort: str, search: str):
     buttons.append(sort_row[:2])
     buttons.append(sort_row[2:])
 
-    # Кнопка поиска и сброса
+    # Search and reset button
     search_row = [InlineKeyboardButton(text="Поиск", callback_data="admin_user_search")]
     if search:
         search_row.append(InlineKeyboardButton(text="Сбросить поиск", callback_data=_make_cb(0, sort, "")))
@@ -82,7 +82,7 @@ async def _build_users_list(page: int, sort: str, search: str):
     return text, kb
 
 
-# ==================== Пользователи (reply-кнопка) ====================
+# ==================== Users (reply keyboard) ====================
 
 @users_router.message(F.text == BTN_USERS, F.from_user.id == secrets.get('admin_id'))
 async def admin_users_btn(message: Message):
@@ -90,7 +90,7 @@ async def admin_users_btn(message: Message):
     await message.answer(text, parse_mode='HTML', reply_markup=kb)
 
 
-# ==================== Список пользователей (пагинация, inline) ====================
+# ==================== Paginated user list (inline keyboard) ====================
 
 @users_router.callback_query(F.data.startswith("admin_users:"))
 async def admin_users_list(callback: CallbackQuery):
@@ -102,7 +102,7 @@ async def admin_users_list(callback: CallbackQuery):
     await callback.message.edit_text(text, parse_mode='HTML', reply_markup=kb)
 
 
-# ==================== Поиск пользователей ====================
+# ==================== User search ====================
 
 @users_router.callback_query(F.data == "admin_user_search")
 async def admin_user_search_start(callback: CallbackQuery, state: FSMContext):
@@ -126,10 +126,10 @@ async def admin_user_search_result(message: Message, state: FSMContext):
     await message.answer(text, parse_mode='HTML', reply_markup=kb)
 
 
-# ==================== Карточка пользователя ====================
+# ==================== User details ====================
 
 async def _build_user_card(tg_id: int) -> tuple[str, InlineKeyboardMarkup] | None:
-    """Формирует текст карточки пользователя и клавиатуру."""
+    """Build the user card text and keyboard."""
     info = await rq.get_user_full_info_by_tg_id(tg_id)
     if not info:
         return None
@@ -148,7 +148,7 @@ async def _build_user_card(tg_id: int) -> tuple[str, InlineKeyboardMarkup] | Non
         f"VIP: {vip_text}"
     )
 
-    # Блок транзакций
+    # Transaction section
     transactions = await rq.get_user_transactions_detailed(tg_id)
     if transactions:
         text += "\n\n<b>Транзакции:</b>\n"

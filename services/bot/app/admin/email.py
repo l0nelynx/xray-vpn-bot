@@ -15,7 +15,7 @@ from .router import AdminState, is_admin
 email_router = Router()
 
 
-# ==================== Регистрация email ====================
+# ==================== Register an email address ====================
 
 @email_router.callback_query(F.data.startswith("admin_email:"))
 async def admin_email_start(callback: CallbackQuery, state: FSMContext):
@@ -45,7 +45,7 @@ async def admin_email_save(message: Message, state: FSMContext):
 
     email = message.text.strip()
 
-    # Валидация email
+    # Validate the email address.
     if not re.match(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$', email):
         await message.answer(
             f"Некорректный email: <code>{email}</code>\nПопробуйте снова через карточку пользователя.",

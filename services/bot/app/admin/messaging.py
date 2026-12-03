@@ -13,7 +13,7 @@ from .router import AdminState, is_admin
 messaging_router = Router()
 
 
-# ==================== Отправка сообщения пользователю ====================
+# ==================== Message a user ====================
 
 @messaging_router.callback_query(F.data.startswith("admin_msg:"))
 async def admin_msg_start(callback: CallbackQuery, state: FSMContext):
@@ -42,7 +42,7 @@ async def admin_msg_send(message: Message, state: FSMContext):
     await state.set_state(AdminState.in_admin)
 
     try:
-        # Отправляем через main bot (юзеры взаимодействуют с основным ботом)
+        # Send through the main bot, which the user already interacts with.
         await bot.send_message(
             chat_id=target_tg_id,
             text=f"Сообщение от администратора:\n\n{message.html_text}",

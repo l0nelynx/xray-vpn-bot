@@ -20,7 +20,7 @@ def upgrade() -> None:
     bind = op.get_bind()
     insp = sa.inspect(bind)
 
-    # 1. Ищем и удаляем Unique Constraint
+    # 1. Find and drop the unique constraint.
     unique_constraints = insp.get_unique_constraints("users")
     for uc in unique_constraints:
         if "tg_id" in uc["column_names"]:
@@ -35,7 +35,7 @@ def upgrade() -> None:
                 op.drop_constraint(uc["name"], "users", type_="unique")
             print(f"Dropped unique constraint: {uc['name']}")
 
-    # 2. На случай, если это не Constraint, а просто Unique Index
+    # 2. Also handle databases that enforce uniqueness with an index.
     indexes = insp.get_indexes("users")
     for idx in indexes:
         if idx["unique"] and "tg_id" in idx["column_names"]:
@@ -44,7 +44,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Возвращаем уникальность (может не сработать, если в базе уже дубликаты)
+    # Restore uniqueness. This can fail if the table already contains duplicates.
     if op.get_bind().dialect.name == "sqlite":
         with op.batch_alter_table("users") as batch:
             batch.create_unique_constraint("users_tg_id_key", ["tg_id"])

@@ -48,10 +48,10 @@ def _run_migrations() -> None:
     except ImportError:
         return
     upgrade_to_head()
-    # Страховка: если что-то по дороге всё-таки дёрнуло fileConfig() и
-    # выключило ранее заведённые логгеры — реактивируем их и заново ставим
-    # хэндлер на корне. force=True гарантирует, что повторный basicConfig
-    # не будет проигнорирован.
+    # If a call to fileConfig() disabled loggers that already existed,
+    # re-enable them and reinstall the root handler.
+    # force=True makes basicConfig replace the existing configuration
+    # even if another handler was installed first.
     for name in list(logging.Logger.manager.loggerDict):
         lg = logging.getLogger(name)
         if isinstance(lg, logging.Logger):

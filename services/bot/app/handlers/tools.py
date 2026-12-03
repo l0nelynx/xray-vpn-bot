@@ -36,16 +36,16 @@ def time_to_unix(days: int):
 
 async def resolve_user(tg_id: int, username: str) -> tuple[str, dict | int]:
     """
-    Определяет API-провайдер пользователя и получает его данные за минимум запросов.
-    Remnawave — единственный активный API-провайдер.
+    Resolve the user's API provider and fetch their data with minimal lookups.
+    Remnawave is the only active provider.
 
     Returns:
-        (api_provider, user_info) — где user_info = dict с данными или 404
+        A pair (api_provider, user_info). user_info is a dictionary or 404.
     """
-    # 1. Проверяем БД
+    # 1. Check the database.
     api_provider = await rq.get_user_api_provider(username)
 
-    # Пробуем RemnaWave (основной и единственный провайдер)
+    # Query Remnawave, the active provider.
     info = await get_user_info(username, api="remnawave")
     if info != 404:
         await rq.update_user_api_info(
@@ -73,24 +73,19 @@ async def resolve_user(tg_id: int, username: str) -> tuple[str, dict | int]:
 
 async def get_user_days(user_nfo):
     """
-    Получает количество оставшихся дней подписки
-
-    Args:
-        user_nfo (dict): Информация о пользователе с полем 'expire' (UNIX timestamp)
-
-    Returns:
-        int: Количество оставшихся дней (минимум 0)
+    Calculate the remaining subscription days from user_nfo['expire'], a Unix timestamp.
+    Return a nonnegative integer.
     """
     expire = user_nfo.get("expire")
 
-    # Если expire это None, значит подписка бесконечна или нет данных
+    # A missing expiry can indicate an unlimited subscription or unavailable data.
     if expire is None:
-        return 999999  # Возвращаем очень большое число для бесконечной подписки
+        return 999999  # Represent an unlimited subscription with a large day count.
 
-    # Если expire это число, вычисляем дни
+    # Calculate remaining days from a numeric expiry.
     try:
         days_left = round((expire - time.time()) / (24 * 60 * 60))
-        return max(0, days_left)  # Не возвращаем отрицательное значение
+        return max(0, days_left)  # Clamp the remaining days to zero.
     except (TypeError, ValueError) as e:
         logger.error(f"Error calculating days from expire value: {expire}, error: {e}")
         return 0
@@ -98,14 +93,8 @@ async def get_user_days(user_nfo):
 
 async def get_user_info(username, api: str = "remnawave"):
     """
-    Получает информацию о пользователе из указанного API
-
-    Args:
-        username (str): Имя пользователя
-        api (str): API провайдер (marzban или remnawave)
-
-    Returns:
-        dict: Информация о пользователе или 404 если пользователь не найден
+    Look up username using the specified API provider (marzban or remnawave).
+    Return the user's details or 404 if the user was not found.
     """
     try:
         # DISABLED: Marzban branch removed — Remnawave is the only API
@@ -123,17 +112,17 @@ async def get_user_info(username, api: str = "remnawave"):
                 username=username, expected_telegram_id=tg_id,
             )
             if user_info:
-                # Преобразуем expire в UNIX timestamp если это datetime объект
+                # Convert a datetime expiry to a Unix timestamp.
                 expire = user_info.get("expire")
                 if expire is not None:
-                    # Если это datetime объект, преобразуем в UNIX timestamp
+                    # Convert a datetime value to a Unix timestamp.
                     if hasattr(expire, 'timestamp'):
                         expire = int(expire.timestamp())
                     else:
-                        # Если это уже число, оставляем как есть
+                        # Keep numeric timestamps as supplied.
                         expire = int(expire) if expire else None
 
-                # Нормализуем ответ для совместимости
+                # Normalize the response for compatibility.
                 return {
                     "rw_id": user_info.get("rw_id"),
                     "status": user_info.get("status", "active"),
@@ -257,30 +246,30 @@ async def add_new_user_info(
     external_squad_id: str = None
 ):
     """
-    Добавляет нового пользователя в указанный API провайдер
+    Create a user with the specified API provider.
 
     Args:
-        name (str): Имя пользователя
-        userid (int): ID пользователя (Telegram ID)
-        limit (int): Лимит трафика в GB (0 = без лимита)
-        res_strat (str): Стратегия сброса трафика (для Marzban: no_reset, day, week, month, year)
-        expire_days (int): Количество дней действия подписки
-        template (dict): Шаблон конфигурации (для Marзban)
-        api (str): API провайдер (marzban или remnawave)
-        email (str): Email пользователя (для RemnaWave)
-        description (str): Описание пользователя
-        squad_id (str): ID группы пользователей в RemnaWave
-        external_squad_id (str): ID внешней группы для отображения в RemnaWave (опционально)
+        name: Username.
+        userid: Telegram user ID.
+        limit: Traffic limit in GB (0 for unlimited).
+        res_strat: Traffic reset strategy (Marzban accepts no_reset, day, week, month or year).
+        expire_days: Subscription duration in days.
+        template: Marzban configuration template.
+        api: API provider (marzban or remnawave).
+        email: User email for Remnawave.
+        description: User description.
+        squad_id: Remnawave user squad ID.
+        external_squad_id: Optional external squad ID displayed in Remnawave.
 
     Returns:
-        dict: Информация о созданном пользователе
+        A dictionary with the new user's details.
     """
     try:
-        # Защита от передачи UNIX timestamp вместо дней
-        # Если значение больше чем разумное количество дней (10 лет = 3650 дней),
-        # то это вероятно UNIX timestamp
+        # Handle callers that pass a Unix timestamp in place of a day count.
+        # Values above ten years (3,650 days)
+        # are likely Unix timestamps.
         if expire_days > 10000:
-            # Это UNIX timestamp, преобразуем обратно в дни
+            # Convert the Unix timestamp back to a day count.
             current_time = time.time()
             expire_days = max(1, round((expire_days - current_time) / (24 * 60 * 60)))
             logger.warning(f"Warning: expire_days was UNIX timestamp, converted to {expire_days} days")
@@ -297,7 +286,7 @@ async def add_new_user_info(
         #     return buyer_nfo
 
         if api == "remnawave" or api == "marzban":
-            # REMNAWAVE INTEGRATION с расширенными параметрами
+            # Remnawave integration with extended parameters
             if email is None:
                 email = f"{name}@marzban.ru"
 
@@ -343,28 +332,28 @@ async def set_user_info(
     external_squad_id: str = None
 ):
     """
-    Обновляет информацию существующего пользователя
+    Update an existing user's subscription details.
 
     Args:
-        name (str): Имя пользователя
-        limit (int): Лимит трафика в GB (0 = без лимита)
-        res_strat (str): Стратегия сброса трафика (для Marzban)
-        expire_days (int): Количество дней действия подписки
-        template (dict): Шаблон конфигурации (для Marzban)
-        api (str): API провайдер (marzban или remnawave)
-        description (str): Описание пользователя
-        squad_id (str): ID внутреннего squad пользователей в RemnaWave
-        external_squad_id (str): ID внешнего squad для отображения в RemnaWave (опционально)
+        name: Username.
+        limit: Traffic limit in GB (0 for unlimited).
+        res_strat: Marzban traffic reset strategy.
+        expire_days: Subscription duration in days.
+        template: Marzban configuration template.
+        api: API provider (marzban or remnawave).
+        description: User description.
+        squad_id: Internal Remnawave squad ID.
+        external_squad_id: Optional external squad ID displayed in Remnawave.
 
     Returns:
-        dict: Обновленная информация о пользователе
+        A dictionary with the updated user details.
     """
     try:
-        # Защита от передачи UNIX timestamp вместо дней
-        # Если значение больше чем разумное количество дней (10 лет = 3650 дней),
-        # то это вероятно UNIX timestamp
+        # Handle callers that pass a Unix timestamp in place of a day count.
+        # Values above ten years (3,650 days)
+        # are likely Unix timestamps.
         if expire_days > 10000:
-            # Это UNIX timestamp, преобразуем обратно в дни
+            # Convert the Unix timestamp back to a day count.
             current_time = time.time()
             expire_days = max(1, round((expire_days - current_time) / (24 * 60 * 60)))
             logger.warning(f"Warning: expire_days was UNIX timestamp, converted to {expire_days} days")
@@ -411,20 +400,15 @@ async def set_user_info(
 
 async def detect_user_api_provider(tg_id: int,username: str) -> str:
     """
-    Определяет, в каком API провайдере зарегистрирован пользователь
-
-    Args:
-        username (str): Имя пользователя
-
-    Returns:
-        str: Имя API провайдера (marzban, remnawave) или None
+    Find the API provider for the given Telegram username.
+    Return the provider name (marzban or remnawave), or None.
     """
-    # Сначала проверяем базу данных
+    # Check the database first.
     api_provider = await rq.get_user_api_provider(username)
     if api_provider:
         return api_provider
 
-    # Если в БД нет информации, используем тот же ownership-safe resolver.
+    # If the database has no match, use the same resolver that verifies ownership.
     try:
         _, user_info = await resolve_remnawave_account(tg_id, username)
         if user_info:
@@ -441,7 +425,7 @@ async def startup_user_dialog(message):
 
     lang = await get_user_lang(user_id)
 
-    # Определяем API провайдер и получаем данные за один проход
+    # Resolve the user's API provider and fetch their data in one pass.
     api_provider, user_info = await resolve_user(user_id, username)
     logger.debug("handler_type:%s, api_provider: %s", type(message).__name__, api_provider)
 
@@ -470,15 +454,15 @@ async def startup_user_dialog(message):
         #         await message_func(text, reply_markup=get_main_marzban_free_localized(lang), parse_mode="HTML")
 
         if True:  # All users use RemnaWave flow
-            # Получаем оставшиеся дни для отображения в меню
+            # Get the remaining days to show in the menu.
             expire_days = await get_user_days(user_info)
             raw_data_limit = user_info.get("data_limit")
 
-            # Получаем numeric rw_id для подсчёта устройств
+            # Use the numeric rw_id to count devices.
             db_user = await rq.get_full_username_info(username)
             rw_id = db_user.get("rw_id") if db_user else None
 
-            # Для RemnaWave пользователей используем стандартное меню
+            # Show the standard menu for Remnawave users.
             if is_pro:
                 logger.debug("User has an active Pro subscription on RemnaWave")
                 await main_menu(message_func, menu_type="pro", user_id=user_id,
@@ -539,7 +523,7 @@ async def subscription_info(callback: CallbackQuery):
     username = callback.from_user.username
     usrid = callback.from_user.id
     lang = await get_user_lang(usrid)
-    # Определяем API провайдер пользователя
+    # Determine the user's API provider.
     api_provider = await detect_user_api_provider(usrid, username)
 
     user_info = await get_user_info(username, api=api_provider)
@@ -564,20 +548,13 @@ async def subscription_info(callback: CallbackQuery):
 
 async def check_tg_subscription(bot: Bot, chat_id: int, user_id: int) -> bool:
     """
-    Проверяет, подписан ли пользователь на канал.
-
-    Args:
-        bot: Экземпляр объекта Bot.
-        chat_id: ID чата (канала), на который нужно проверить подписку.
-        user_id: ID пользователя.
-
-    Returns:
-        True, если пользователь подписан, иначе False.
+    Check the channel membership of user_id in chat_id using the supplied Bot instance.
+    Return True if the user is subscribed.
     """
     try:
         member = await bot.get_chat_member(chat_id=int(chat_id), user_id=user_id)
-        # Статус 'member' означает, что пользователь подписан на канал.
-        # Статус 'restricted' или 'left' означает, что пользователь не подписан.
+        # Treat the 'member' status as a channel subscription.
+        # Treat the 'restricted' and 'left' statuses as unsubscribed.
         return (member.status == ChatMemberStatus.MEMBER
                 or member.status == ChatMemberStatus.CREATOR
                 or member.status == ChatMemberStatus.ADMINISTRATOR)

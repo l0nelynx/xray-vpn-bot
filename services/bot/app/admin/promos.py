@@ -13,7 +13,7 @@ from .router import is_admin, BTN_PROMOS
 promos_router = Router()
 
 
-# ==================== Промокоды — helpers ====================
+# ==================== Promo code helpers ====================
 
 async def _build_promos_list(page: int):
     per_page = 10
@@ -43,7 +43,7 @@ async def _build_promos_list(page: int):
     return text, kb
 
 
-# ==================== Промокоды (reply-кнопка) ====================
+# ==================== Promo codes (reply keyboard) ====================
 
 @promos_router.message(F.text == BTN_PROMOS, F.from_user.id == secrets.get('admin_id'))
 async def admin_promos_btn(message: Message):
@@ -51,7 +51,7 @@ async def admin_promos_btn(message: Message):
     await message.answer(text, parse_mode='HTML', reply_markup=kb)
 
 
-# ==================== Промокоды — пагинация ====================
+# ==================== Promo code pagination ====================
 
 @promos_router.callback_query(F.data.startswith("admin_promos:"))
 async def admin_promos_list(callback: CallbackQuery):
@@ -62,7 +62,7 @@ async def admin_promos_list(callback: CallbackQuery):
     await callback.message.edit_text(text, parse_mode='HTML', reply_markup=kb)
 
 
-# ==================== Карточка промокода ====================
+# ==================== Promo code details ====================
 
 @promos_router.callback_query(F.data.startswith("admin_promo:"))
 async def admin_promo_card(callback: CallbackQuery):
@@ -76,11 +76,11 @@ async def admin_promo_card(callback: CallbackQuery):
         await callback.answer("Промокод не найден", show_alert=True)
         return
 
-    # Получаем username владельца
+    # Look up the owner's username.
     owner_info = await rq.get_user_full_info_by_tg_id(promo["tg_id"])
     owner_name = f"@{owner_info['username']}" if owner_info and owner_info.get("username") else "—"
 
-    # Список приглашённых
+    # List referred users.
     usage_users = await rq.get_promo_usage_users(promo_code)
 
     invited_lines = ""
@@ -108,7 +108,7 @@ async def admin_promo_card(callback: CallbackQuery):
     await callback.message.edit_text(text, parse_mode='HTML', reply_markup=kb)
 
 
-# ==================== Удаление промокода ====================
+# ==================== Delete a promo code ====================
 
 @promos_router.callback_query(F.data.startswith("admin_promo_del:"))
 async def admin_promo_delete_confirm(callback: CallbackQuery):

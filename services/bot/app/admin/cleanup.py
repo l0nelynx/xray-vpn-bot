@@ -14,7 +14,7 @@ cleanup_router = Router()
 _cleanup_cache: dict[int, list[int]] = {}
 
 
-# ==================== Очистка БД (reply-кнопка) ====================
+# ==================== Database cleanup (reply keyboard) ====================
 
 @cleanup_router.message(F.text == BTN_CLEANUP, F.from_user.id == secrets.get('admin_id'))
 async def admin_cleanup_scan(message: Message):
@@ -73,7 +73,7 @@ async def admin_confirm_cleanup(callback: CallbackQuery):
     )
 
 
-# ==================== Очистка транзакций (reply-кнопка) ====================
+# ==================== Transaction cleanup (reply keyboard) ====================
 
 @cleanup_router.message(F.text == BTN_CLEANUP_TX, F.from_user.id == secrets.get('admin_id'))
 async def admin_cleanup_tx_prompt(message: Message):
@@ -104,7 +104,7 @@ async def admin_confirm_cleanup_tx(callback: CallbackQuery):
     )
 
 
-# ==================== Дозаполнение username (reply-кнопка) ====================
+# ==================== Username backfill (reply keyboard) ====================
 
 @cleanup_router.message(F.text == BTN_FILL_USERNAMES, F.from_user.id == secrets.get('admin_id'))
 async def admin_fill_usernames_scan(message: Message):

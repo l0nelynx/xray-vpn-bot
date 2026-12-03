@@ -52,15 +52,7 @@ async def get_user_by_tg_id(tg_id):
 
 
 async def get_user_by_username(username: str):
-    """
-    Получает пользователя по Telegram username
-
-    Args:
-        username (str): Telegram username пользователя
-
-    Returns:
-        User: Объект пользователя или None
-    """
+    """Look up a user by Telegram username. Return the User object or None."""
     async with async_session() as session:
         return await _repo_users.get_user_by_username(session, username)
 
@@ -72,16 +64,9 @@ async def update_user_api_info(
     rw_id: int | None = None,
 ):
     """
-    Обновляет информацию пользователя об API провайдере
-
-    Args:
-        tg_id: Telegram ID пользователя
-        username (str): Telegram username
-        api_provider (str): Провайдер API (marzban или remnawave)
-        rw_id: Remnawave panel numeric user id
-
-    Returns:
-        bool: True если успешно, False если пользователь не найден
+    Update the provider details for the Telegram user identified by tg_id and username.
+    Store api_provider (marzban or remnawave) and the numeric Remnawave panel user ID, rw_id.
+    Return True on success or False if the user was not found.
     """
     async with async_session() as session:
         user = await _repo_users.get_user_by_tg_id(session, tg_id)
@@ -99,30 +84,14 @@ async def update_user_api_info(
         return True
 
 async def get_user_api_provider(username: str) -> str:
-    """
-    Получает API провайдера пользователя
-
-    Args:
-        username (str): Telegram username
-
-    Returns:
-        str: Имя API провайдера (marzban/remnawave) или None
-    """
+    """Return the API provider (marzban or remnawave) for a Telegram username, or None."""
     async with async_session() as session:
         user = await _repo_users.get_user_by_username(session, username)
         return user.api_provider if user else None
 
 
 async def get_full_username_info(username: str) -> dict:
-    """
-    Получает полную информацию пользователя по username
-
-    Args:
-        username (str): Telegram username
-
-    Returns:
-        dict: Словарь с информацией пользователя или None
-    """
+    """Return the user's details as a dictionary for the given Telegram username, or None."""
     async with async_session() as session:
         user = await _repo_users.get_user_by_username(session, username)
 
@@ -141,7 +110,7 @@ async def get_full_username_info(username: str) -> dict:
 
 
 async def set_user_language(tg_id: int, language: str) -> bool:
-    """Устанавливает язык интерфейса пользователя"""
+    """Set the user's interface language."""
     async with async_session() as session:
         user = await _repo_users.get_user_by_tg_id(session, tg_id)
         if not user:
@@ -152,7 +121,7 @@ async def set_user_language(tg_id: int, language: str) -> bool:
 
 
 async def get_user_language(tg_id: int) -> str | None:
-    """Получает язык интерфейса пользователя (None если не выбран)"""
+    """Return the user's interface language, or None if they have not chosen one."""
     async with async_session() as session:
         user = await _repo_users.get_user_by_tg_id(session, tg_id)
         if not user:
@@ -162,9 +131,9 @@ async def get_user_language(tg_id: int) -> str | None:
 
 async def get_user_full_context(tg_id: int) -> dict | None:
     """
-    Получает все данные пользователя одним запросом к БД:
-    user info + email + api_provider + language + promo.
-    Заменяет цепочку get_full_username_info + get_user_email + get_user_api_provider + get_user_language.
+    Fetch the user details, email, API provider, language and promo in one query.
+    This replaces separate calls to get_full_username_info, get_user_email,
+    get_user_api_provider and get_user_language.
     """
     async with async_session() as session:
         result = await session.execute(
@@ -195,7 +164,7 @@ async def get_user_full_context(tg_id: int) -> dict | None:
         }
 
 
-# Пример создания новой транзакции
+# Example of creating a transaction
 async def create_transaction(user_tg_id: int, user_transaction: str, username: str, days: int,
                              uuid: str = 'None', payment_method: str = None, amount: float = None,
                              provider_invoice_id: str | None = None,
@@ -208,11 +177,11 @@ async def create_transaction(user_tg_id: int, user_transaction: str, username: s
                              remnawave_tag: str | None = None,
                              purchase_source: str = "bot"):
     async with async_session() as session:
-        # Находим пользователя по tg_id
+        # Find the user by tg_id.
         user = await _repo_users.get_user_by_tg_id(session, user_tg_id)
 
         if user:
-            # Создаем новую транзакцию
+            # Create the transaction.
             new_transaction = Transaction(
                 transaction_id=user_transaction,
                 vless_uuid=uuid,
@@ -241,26 +210,21 @@ async def create_transaction(user_tg_id: int, user_transaction: str, username: s
         return None
 
 
-# Пример получения всех транзакций пользователя
+# Example of retrieving a user's transactions
 async def get_user_transactions(user_tg_id: int):
     async with async_session() as session:
         user = await _repo_users.get_user_by_tg_id(session, user_tg_id)
 
         if user:
-            # Благодаря отношениям мы можем получить все транзакции пользователя
+            # Use the relationship to load the user's transactions.
             return user.transactions
         return []
 
 
 async def get_full_transaction_info(transaction_id: str):
     """
-    Получает полную информацию о транзакции и связанном пользователе
-
-    Args:
-        transaction_id (str): Идентификатор транзакции
-
-    Returns:
-        dict: Словарь с информацией о транзакции и пользователе или None
+    Look up a transaction by transaction_id.
+    Return a dictionary with transaction and user details, or None.
     """
     async with async_session() as session:
         transaction = await _repo_transactions.get_by_payment_key(session, transaction_id)
@@ -312,13 +276,8 @@ async def get_full_transaction_info(transaction_id: str):
 
 async def get_full_transaction_info_by_id(user_id: int):
     """
-    Получает полную информацию о транзакции и связанном пользователе
-
-    Args:
-        user_id (int): Идентификатор пользователя
-
-    Returns:
-        dict: Словарь с информацией о транзакции и пользователе или None
+    Look up a transaction by Telegram user ID.
+    Return a dictionary with transaction and user details, or None.
     """
     async with async_session() as session:
         query = (
@@ -351,17 +310,11 @@ async def get_full_transaction_info_by_id(user_id: int):
 
 async def update_order_status(transaction_id: str, new_status: str) -> bool:
     """
-    Обновляет статус заказа по идентификатору транзакции с предварительной проверкой
-
-    Args:
-        transaction_id: Идентификатор транзакции
-        new_status: Новый статус заказа
-
-    Returns:
-        bool: True если обновление прошло успешно, False если транзакция не найдена
+    Update the order status for transaction_id to new_status.
+    Return True on success or False if the transaction was not found.
     """
     async with async_session() as session:
-        # Сначала проверяем существование транзакции
+        # Check that the transaction exists before updating it.
         result = await session.execute(
             select(Transaction).where(Transaction.transaction_id == transaction_id)
         )
@@ -370,7 +323,7 @@ async def update_order_status(transaction_id: str, new_status: str) -> bool:
         if transaction is None:
             return False
 
-        # Обновляем статус
+        # Update the status.
         transaction.order_status = new_status
         await session.commit()
         return True
@@ -378,14 +331,9 @@ async def update_order_status(transaction_id: str, new_status: str) -> bool:
 
 async def claim_order_for_processing(transaction_id: str) -> bool:
     """
-    Атомарно захватывает новый или ожидающий повтора заказ и переводит его в
-    ``confirmed``. Уже доставленная транзакция никогда не захватывается.
-
-    Args:
-        transaction_id: Идентификатор транзакции
-
-    Returns:
-        bool: True если заказ успешно захвачен для обработки, False если уже обработан
+    Atomically claim a new order or one awaiting retry and set its status to ``confirmed``.
+    Return True if the caller claimed transaction_id for processing. Already delivered
+    transactions cannot be claimed again.
     """
     async with async_session() as session:
         claimed = (
@@ -438,7 +386,7 @@ async def update_delivery_status(transaction_id: str, new_delivery_status: int) 
 
 
 async def cleanup_stale_transactions(hours: int = 24) -> int:
-    """Удаляет транзакции со статусом 'created', у которых created_at старше hours часов или отсутствует."""
+    """Delete 'created' transactions whose created_at is missing or older than the given number of hours."""
     from common_db.repo import transactions as _repo_transactions
 
     async with async_session() as session:
@@ -448,7 +396,7 @@ async def cleanup_stale_transactions(hours: int = 24) -> int:
 
 
 async def get_user_transactions_detailed(tg_id: int) -> list[dict]:
-    """Получает детальную информацию о транзакциях пользователя."""
+    """Return detailed transaction records for the user."""
     async with async_session() as session:
         query = (
             select(Transaction)
@@ -524,7 +472,7 @@ async def get_users_paginated(page: int, per_page: int = 10,
 
         base = select(User, has_tx)
 
-        # Фильтр по поиску
+        # Apply the search filter.
         if search:
             if search.isdigit():
                 base = base.where(
@@ -533,18 +481,18 @@ async def get_users_paginated(page: int, per_page: int = 10,
             else:
                 base = base.where(User.username.ilike(f"%{search}%"))
 
-        # Фильтр по платным/бесплатным
+        # Filter by paid or free status.
         active_paid_sq = _repo_users.active_paid_user_ids_subquery(now)
         if sort == "paid":
             base = base.where(User.id.in_(active_paid_sq))
         elif sort == "free":
             base = base.where(~User.id.in_(active_paid_sq))
 
-        # Подсчёт после фильтрации
+        # Count the results after filtering.
         count_q = select(func.count()).select_from(base.subquery())
         total = await session.scalar(count_q) or 0
 
-        # Сортировка
+        # Sort the results.
         if sort == "alpha":
             base = base.order_by(User.username.asc())
         else:
@@ -599,7 +547,7 @@ async def delete_user_from_db(tg_id: int) -> bool:
         user = await _repo_users.get_user_by_tg_id(session, tg_id)
         if not user:
             return False
-        # Удаляем связанные транзакции
+        # Delete the associated transactions.
         await session.execute(
             delete(Transaction).where(Transaction.user_id == user.id)
         )
@@ -631,18 +579,18 @@ async def delete_users_bulk(tg_ids: list[int]) -> int:
     if not tg_ids:
         return 0
     async with async_session() as session:
-        # Получаем внутренние id пользователей
+        # Get the internal user IDs.
         result = await session.execute(
             select(User.id).where(User.tg_id.in_(tg_ids))
         )
         user_ids = [row[0] for row in result.all()]
         if not user_ids:
             return 0
-        # Удаляем транзакции
+        # Delete the transactions.
         await session.execute(
             delete(Transaction).where(Transaction.user_id.in_(user_ids))
         )
-        # Удаляем пользователей
+        # Delete the users.
         await session.execute(
             delete(User).where(User.id.in_(user_ids))
         )
@@ -854,7 +802,7 @@ async def get_promo_usage_users(promo_code: str) -> list[dict]:
 # ==================== Sub Clean / VIP functions ====================
 
 async def get_free_non_vip_remnawave_users() -> list[dict]:
-    """Получает пользователей RemnaWave без транзакций, без VIP, не забаненных."""
+    """Find unbanned, non-VIP Remnawave users with no transactions."""
     async with async_session() as session:
         has_any_tx = exists(
             select(Transaction.user_id).where(Transaction.user_id == User.id)
@@ -882,7 +830,7 @@ async def get_free_non_vip_remnawave_users() -> list[dict]:
 
 
 async def create_disabled_user(tg_id: int, original_status: str) -> None:
-    """Записывает пользователя в disabled_users перед отключением."""
+    """Record the user in disabled_users before disabling the account."""
     async with async_session() as session:
         existing = await session.scalar(
             select(DisabledUser).where(DisabledUser.tg_id == tg_id)
@@ -900,7 +848,7 @@ async def create_disabled_user(tg_id: int, original_status: str) -> None:
 
 
 async def get_disabled_user(tg_id: int) -> dict | None:
-    """Получает запись disabled_user для восстановления статуса."""
+    """Look up the disabled_users record needed to restore the user's status."""
     async with async_session() as session:
         du = await session.scalar(
             select(DisabledUser).where(DisabledUser.tg_id == tg_id)
@@ -915,7 +863,7 @@ async def get_disabled_user(tg_id: int) -> dict | None:
 
 
 async def delete_disabled_user(tg_id: int) -> bool:
-    """Удаляет запись из disabled_users после восстановления."""
+    """Remove the disabled_users record after restoring the user."""
     async with async_session() as session:
         result = await session.execute(
             delete(DisabledUser).where(DisabledUser.tg_id == tg_id)
@@ -925,7 +873,7 @@ async def delete_disabled_user(tg_id: int) -> bool:
 
 
 async def set_user_vip(tg_id: int, vip: int) -> bool:
-    """Устанавливает/снимает VIP флаг пользователя."""
+    """Set or clear the user's VIP flag."""
     async with async_session() as session:
         user = await _repo_users.get_user_by_tg_id(session, tg_id)
         if not user:
@@ -936,12 +884,12 @@ async def set_user_vip(tg_id: int, vip: int) -> bool:
 
 
 async def user_has_transactions(tg_id: int) -> bool:
-    """Проверяет, есть ли у пользователя хотя бы одна транзакция (платная подписка).
+    """
+    Check whether the user has any transaction history.
 
-    NOTE: this is a *different* predicate from
-    common_db.repo.users.user_has_active_paid_transaction — it returns
-    True for any historical transaction, including expired/cancelled ones.
-    Callers checking "is this user currently paid?" should use that helper.
+    This includes expired and cancelled transactions. Use
+    common_db.repo.users.user_has_active_paid_transaction to check
+    whether the user currently has a paid subscription.
     """
     async with async_session() as session:
         user = await _repo_users.get_user_by_tg_id(session, tg_id)
@@ -957,10 +905,11 @@ async def user_has_transactions(tg_id: int) -> bool:
 
 
 async def get_telemt_free_params() -> dict:
-    """Возвращает параметры для создания бесплатного пользователя Telemt.
+    """
+    Return the parameters for creating a free Telemt user.
 
-    Auto-seeds the singleton row on a fresh DB so callers always see the
-    canonical defaults (expire_days=30, the rest NULL). See
+    Seed the singleton row in a fresh database so callers get the canonical
+    defaults (expire_days=30, all other fields NULL). See
     common_db.repo.system.get_telmt_free_params.
     """
     async with async_session() as session:
@@ -984,7 +933,7 @@ async def update_telemt_free_params(
     rate_limit_up_bps: int = None,
     rate_limit_down_bps: int = None,
 ) -> bool:
-    """Обновляет параметры для создания бесплатного пользователя Telemt."""
+    """Update the parameters for creating a free Telemt user."""
     async with async_session() as session:
         row = await _repo_system.get_telmt_free_params(session)
         row.max_tcp_conns = max_tcp_conns

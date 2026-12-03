@@ -138,7 +138,7 @@ async def deliver_subscription(
         #         else:
         #             logging.error(f"Auto-migration failed for {username}")
 
-        # Стандартная логика — RemnaWave is the only API.
+        # Standard delivery uses the Remnawave API.
         # Resolve account by uuid (DB) -> email -> username so that scenario
         # detection and the subsequent Remnawave update target the same
         # account. See app.handlers.tools.resolve_remnawave_account.
@@ -199,7 +199,7 @@ async def deliver_subscription(
 
         # Referral rewards are processed from completed transactions by the durable worker.
 
-        # Обновляем delivery_status после успешной доставки
+        # Update delivery_status after successful delivery.
         if transaction_id:
             # user_info = await get_user_info(username) #DELIVERY FIX HERE
             await rq.update_delivery_status(transaction_id, 1)
@@ -467,7 +467,7 @@ async def _handle_update_subscription(
     from remnawave_client.api import reset_user_traffic_by_id
     import app.database.requests as rq_update
 
-    # При переходе с FREE на PAID — ставим PRO squad, при FREE — FREE squad
+    # Assign the PRO squad on a FREE-to-PAID upgrade and the FREE squad for a free subscription.
     if subscription_type == SubscriptionType.PAID:
         squad_id = tariff_squad["squad_id"] if tariff_squad else secrets.get("rw_pro_id")
         external_squad_id = tariff_squad["external_squad_id"] if tariff_squad else secrets.get("rw_ext_pro_id")
@@ -494,7 +494,7 @@ async def _handle_update_subscription(
         logging.warning(f"User {username} not found in DB for update")
         return {"days": 0, "link": None}
 
-    # Сброс трафика при выдаче FREE подписки (чтобы limited пользователь мог снова пользоваться)
+    # Reset traffic usage so a user who reached the limit can use the free subscription.
     if subscription_type == SubscriptionType.FREE and data_limit > 0:
         try:
             await reset_user_traffic_by_id(int(target_rw_id))
@@ -632,13 +632,13 @@ async def _send_response(
     keyboard = get_connect_localized(lang, sub_link)
 
     if isinstance(message, Message):
-        # Прямой ответ на сообщение пользователя
+        # Reply directly to the user's message.
         await message.answer(text=text, parse_mode="HTML", reply_markup=keyboard)
     elif isinstance(message, CallbackQuery):
-        # Редактирование сообщения из callback query
+        # Edit the message associated with the callback query.
         await message.message.edit_text(text=text, parse_mode="HTML", reply_markup=keyboard)
     elif message is None and user_id is not None:
-        # Отправка сообщения напрямую при background task (например, от вебхука)
+        # Send directly from a background task such as a webhook.
         await bot.send_message(
             chat_id=user_id,
             text=text,
@@ -646,7 +646,7 @@ async def _send_response(
             reply_markup=keyboard
         )
     else:
-        # Если нет способа отправить сообщение, логируем ошибку
+        # Log an error if no delivery method is available.
         logging.warning(f"Cannot send subscription message: message={message}, user_id={user_id}")
 
 

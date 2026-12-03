@@ -56,7 +56,7 @@ class UsernameRequiredMiddleware(BaseMiddleware):
         return await handler(event, data)
 
 
-# Инициализация основного бота
+# Initialize the main bot.
 dp = Dispatcher()
 _admin_id = secrets.get("admin_id")
 try:
@@ -82,14 +82,14 @@ async def error_handler(event: ErrorEvent):
     raise event.exception
 
 
-# Инициализация admin бота
+# Initialize the admin bot.
 admin_dp = Dispatcher()
 admin_dp.include_router(router_admin)
 
 
 @app_uvi.get("/health")
 async def health_check():
-    """Health check endpoint для docker healthcheck"""
+    """Health endpoint for the Docker health check."""
     return {"status": "healthy", "message": "Bot is running"}
 
 

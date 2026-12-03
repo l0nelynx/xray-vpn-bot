@@ -17,7 +17,7 @@ depends_on = None
 
 
 def upgrade() -> None:
-    # Увеличиваем лимит для invoice_tariff_slug
+    # Increase the maximum length of invoice_tariff_slug.
     with op.batch_alter_table("webapp_menu_nodes") as batch:
         batch.alter_column('invoice_tariff_slug',
                            existing_type=sa.String(length=50),

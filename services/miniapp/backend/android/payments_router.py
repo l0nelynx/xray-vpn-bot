@@ -1,15 +1,15 @@
-"""External payment endpoints for the Android API.
+"""
+External payment endpoints for the Android API.
 
-Tariff source of truth: `webapp_menu_nodes` (Tariff Constructor in dashboard,
-already consumed by miniapp via /api/menu/tree). Android клиент:
+The Dashboard Tariff Constructor owns the `webapp_menu_nodes` table,
+which also supplies the MiniApp menu at `/api/menu/tree`.
 
-  1. GET  /menu      — получает дерево узлов (только апрувленные провайдеры)
-  2. POST /invoice   — указывает только `node_id`; provider/amount/currency/
-                       method/days/tariff_slug сервер достаёт из узла меню.
+1. GET /menu returns the menu tree filtered to approved providers.
+2. POST /invoice accepts a node_id. The server looks up the provider, amount,
+   currency, method, days and tariff_slug for that node.
 
-Клиент не знает и не передаёт ни цену, ни провайдера, ни slug — это критично
-для безопасности: на мобильном клиенте всё, что приходит «снаружи», подменяемо.
-Единственный source of truth — БД, редактируется в дашборде.
+The client controls its request payload. Reading prices and provider settings
+from the operator-managed database keeps invoice terms under server control.
 """
 from __future__ import annotations
 
@@ -59,10 +59,11 @@ class AndroidProvidersResponse(BaseModel):
 
 
 class AndroidInvoiceRequest(BaseModel):
-    """Android-клиент передаёт только id узла меню — provider/amount/
-    currency/method/days/tariff_slug сервер достаёт сам из webapp_menu_nodes.
-    Никакие тарифные параметры со стороны клиента не принимаются: всё, что
-    хранится у клиента, подменяемо."""
+    """
+    The Android client supplies the menu node ID. The server reads the provider,
+    amount, currency, method, days and tariff_slug from webapp_menu_nodes.
+    Client-supplied tariff parameters cannot override those values.
+    """
     node_id: int = Field(..., ge=1)
     description: str | None = None
     subscription_id: int | None = Field(default=None, ge=1)
@@ -108,8 +109,7 @@ def _now_iso() -> str:
 
 
 async def _load_menu_rows() -> list[dict]:
-    """Прочитать активные узлы меню из общей таблицы Tariff Constructor.
-    Та же таблица, что используется miniapp `/api/menu/tree`."""
+    """Read active menu nodes from the Tariff Constructor table shared with the MiniApp's /api/menu/tree."""
     async with async_session() as session:
         nodes = await list_nodes(session)
         return [_node_as_dict(node) for node in nodes if node.is_active]
@@ -140,9 +140,11 @@ def _node_as_dict(node) -> dict:
 
 
 def _node_payload(row: dict, *, surface: str = "android") -> dict | None:
-    """Превращает row из БД в AndroidMenuInvoice-словарь.
-    Возвращает None, если у узла нет валидного invoice (не invoice action,
-    или провайдер не разрешён для Android, или нет slug-а)."""
+    """
+    Convert a database row to an AndroidMenuInvoice dictionary.
+    Return None if the action is not an invoice, the provider is unavailable on Android,
+    or the node has no slug.
+    """
     if row["action"] != "invoice":
         return None
     provider = (row["invoice_provider"] or "").lower()
@@ -192,9 +194,10 @@ def _build_tree(
     *,
     lang: str = "ru",
 ) -> list[dict]:
-    """Рекурсивный билд дерева. Узлы с action=invoice оставляем только если
-    провайдер разрешён. Не-invoice узлы оставляем, только если у них есть
-    хотя бы один валидный потомок (иначе пустые группы засоряли бы UI)."""
+    """
+    Build the menu tree recursively. Keep invoice nodes for approved providers
+    and keep other nodes only when they have at least one valid descendant.
+    """
     items = sort_menu_siblings(
         [r for r in rows if r["parent_id"] == parent_id],
         lang,
@@ -204,9 +207,9 @@ def _build_tree(
         invoice = _node_payload(r)
         children = _build_tree(rows, r["id"], lang=lang)
         if r["action"] == "invoice" and invoice is None:
-            continue  # инвойс с не-Android провайдером — режем целиком
+            continue  # Omit the entire invoice node if Android does not support its provider.
         if r["action"] != "invoice" and not children and invoice is None:
-            continue  # пустая ветка после фильтрации
+            continue  # Drop the branch if filtering left it empty.
         out.append({
             "id": r["id"],
             "parent_id": r["parent_id"],
@@ -223,7 +226,7 @@ def _build_tree(
 
 
 async def _load_node(node_id: int) -> dict | None:
-    """Прочитать один активный узел меню по id."""
+    """Read one active menu node by ID."""
     async with async_session() as session:
         node = await get_active_node(session, node_id)
         if node is None:
@@ -256,13 +259,11 @@ async def _purchase_target_rw_id(
 async def get_payments_menu(
     user: repo.UserRow = Depends(deps.get_current_user),
 ) -> AndroidMenuResponse:
-    """Вернуть дерево тарифного меню из Tariff Constructor.
-
-    Источник — таблица `webapp_menu_nodes` (та же, что для miniapp). Узлы
-    с invoice-провайдерами не из `_ANDROID_PROVIDERS` отфильтровываются,
-    как и пустые после фильтрации ветки. Аутентификация — стандартный
-    Bearer (без verified-email-гейта, чтобы клиент мог показать тарифы
-    до подтверждения email)."""
+    """
+    Return the Tariff Constructor menu tree from webapp_menu_nodes, shared with the MiniApp.
+    Exclude invoice providers outside _ANDROID_PROVIDERS and branches left empty by filtering.
+    Bearer authentication allows the client to show plans before the user verifies their email.
+    """
     rows = await _load_menu_rows()
     tree = _build_tree(rows, None, lang=user.language or "ru")
     return AndroidMenuResponse(tree=[AndroidMenuNode(**n) for n in tree])
@@ -304,8 +305,8 @@ async def create_payment_invoice(
 
     invoice_data = _node_payload(node)
     if invoice_data is None:
-        # Узел существует, но это либо группа (action != invoice), либо
-        # invoice с провайдером не из Android-набора.
+        # The node exists but is either a group (action != invoice) or an invoice
+        # whose provider is outside the Android provider set.
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, detail={"code": "node_not_invoice"}
         )
@@ -323,8 +324,8 @@ async def create_payment_invoice(
         ) from exc
 
     if invoice_data["amount"] <= 0 or invoice_data["days"] <= 0:
-        # Tariff Constructor может временно содержать незаполненные узлы
-        # (черновик в дашборде). Лучше явный 400, чем мутный 502 от провайдера.
+        # The Tariff Constructor may contain incomplete nodes while a Dashboard draft is being edited.
+        # Return 400 here so the client sees the configuration error before contacting the payment provider.
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
             detail={"code": "node_misconfigured"},

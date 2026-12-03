@@ -12,7 +12,7 @@ from .router import is_admin
 delete_router = Router()
 
 
-# ==================== Удаление пользователя ====================
+# ==================== Delete a user ====================
 
 @delete_router.callback_query(F.data.startswith("admin_delete:"))
 async def admin_delete_confirm(callback: CallbackQuery):

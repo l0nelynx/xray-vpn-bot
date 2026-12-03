@@ -14,17 +14,17 @@ async def send_alert(order_id: str, usrname: str, usrid: int, tariff_days: int,
                      disable_notification: bool = False, payment_method: str = None,
                      amount: float = None, transaction_id: str = None):
     """
-    Отправляет уведомление администратору о транзакции.
+    Notify the administrator about a transaction.
 
     Args:
-        order_id: ID заказа
-        usrname: Имя пользователя
-        usrid: ID пользователя в Telegram
-        tariff_days: Количество дней тарифа
-        disable_notification: Отключить звук уведомления (для FREE транзакций)
-        payment_method: Способ оплаты
-        amount: Сумма платежа
-        transaction_id: ID транзакции
+        order_id: Order ID.
+        usrname: Username.
+        usrid: Telegram user ID.
+        tariff_days: Number of days in the plan.
+        disable_notification: Silence the notification for FREE transactions.
+        payment_method: Payment method.
+        amount: Payment amount.
+        transaction_id: Transaction ID.
     """
     await _notify.send_message(
         chat_id=secrets.get('admin_id'),
@@ -41,10 +41,7 @@ async def send_alert(order_id: str, usrname: str, usrid: int, tariff_days: int,
 
 
 async def payment_process_background(order_id: str):
-    """
-    Обработка платежа в фоновом режиме с использованием
-    унифицированной системы выдачи подписок.
-    """
+    """Process a payment in the background using the shared subscription delivery flow."""
     try:
         userdata = await rq.get_full_transaction_info(order_id)
 
@@ -55,11 +52,11 @@ async def payment_process_background(order_id: str):
         usrid = userdata.get("user_tg_id")
         local_transaction_id = userdata.get("transaction_id") or order_id
         db_user_id = userdata.get("user_db_id")
-        # Пытаемся получить username из разных возможных полей
+        # Look for the username in the available fields.
         usrname = userdata.get("username") or userdata.get("user_username") or f"user_{usrid}"
         tariff_days = userdata.get("days_ordered")
 
-        # Определяем тип транзакции (FREE или PAID)
+        # Determine whether the transaction is FREE or PAID.
         is_free_transaction = userdata.get("is_free") or userdata.get("type") == "free" or userdata.get("payment_type") == "free"
 
         # Every persisted purchase has a local owner. Route by users.id and
@@ -73,7 +70,7 @@ async def payment_process_background(order_id: str):
             return
 
         if userdata.get('status') == 'created':
-            # Атомарно захватываем заказ: только один обработчик пройдёт дальше
+            # Claim the order atomically so only one handler processes it.
             claimed = await rq.claim_order_for_processing(local_transaction_id)
             if not claimed:
                 logging.warning(f'Order {order_id} already claimed by another handler, skipping')
@@ -82,7 +79,7 @@ async def payment_process_background(order_id: str):
             payment_method_name = userdata.get("payment_method") or order_id
             tx_amount = userdata.get("amount")
 
-            # Отправляем уведомление с disable_notification=True для FREE транзакций
+            # Send notifications silently for FREE transactions.
             await send_alert(
                 local_transaction_id, usrname, usrid, tariff_days,
                 disable_notification=is_free_transaction,
@@ -107,8 +104,8 @@ async def payment_process_background(order_id: str):
                 "remnawave_tag": userdata.get("remnawave_tag"),
             }
 
-            # Используем новую унифицированную систему доставки подписок
-            # message=None для фоновых задач, пользователь получит сообщение напрямую
+            # Deliver the subscription through the shared delivery flow.
+            # Background jobs pass message=None to send directly to the user.
             delivery_result = await deliver_subscription(
                 message=None,
                 username=usrname,
@@ -124,7 +121,7 @@ async def payment_process_background(order_id: str):
                 delivery_target=delivery_target,
             )
 
-            # Проверяем результат доставки
+            # Check the delivery result.
             if delivery_result["status"] != "success":
                 unsuccess_counter = 0
                 retry_start = time.monotonic()
@@ -136,7 +133,7 @@ async def payment_process_background(order_id: str):
                         break
                     await asyncio.sleep(delay)
 
-                    # Повторная попытка доставки
+                    # Retry delivery.
                     delivery_result = await deliver_subscription(
                         message=None,
                         username=usrname,
@@ -160,9 +157,9 @@ async def payment_process_background(order_id: str):
                         logging.warning(f'Попытка доставки #{unsuccess_counter} не удалась: {delivery_result["message"]}')
 
                 if delivery_result["status"] != "success":
-                    # Оплачено, но не доставлено — ставим pending
+                    # Mark paid orders as pending if delivery failed.
                     await rq.update_order_status(local_transaction_id, 'pending')
-                    # Уведомляем администратора об ошибке
+                    # Notify the administrator of the error.
                     error_msg = f"""❌ Ошибка доставки подписки для заказа {order_id}
 Пользователь: @{usrname} ({usrid})
 Ошибка: {delivery_result['message']}
@@ -182,7 +179,7 @@ async def payment_process_background(order_id: str):
 
     except Exception as e:
         logging.error(f"Error in payment_process_background for order {order_id}: {e}", exc_info=True)
-        # Уведомляем администратора об исключении
+        # Notify the administrator of the exception.
         await _notify.send_message(
             chat_id=secrets.get('admin_id'),
             text=f"❌ Критическая ошибка при обработке платежа {order_id}:\n{str(e)}"

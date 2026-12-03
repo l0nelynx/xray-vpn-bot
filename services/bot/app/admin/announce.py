@@ -15,7 +15,7 @@ from .router import AdminState, is_admin, BTN_ANNOUNCE
 announce_router = Router()
 
 
-# ==================== Объявления (reply-кнопка) ====================
+# ==================== Announcements (reply keyboard) ====================
 
 @announce_router.message(F.text == BTN_ANNOUNCE, F.from_user.id == secrets.get('admin_id'))
 async def admin_announce_menu(message: Message):
@@ -26,7 +26,7 @@ async def admin_announce_menu(message: Message):
     await message.answer("Выберите тип объявления:", reply_markup=kb)
 
 
-# --- Рассылка всем пользователям ---
+# --- Broadcast to all users ---
 
 @announce_router.callback_query(F.data == "announce_broadcast")
 async def announce_broadcast_start(callback: CallbackQuery, state: FSMContext):
@@ -78,7 +78,7 @@ async def announce_broadcast_send(message: Message, state: FSMContext):
     )
 
 
-# --- Пост в канал ---
+# --- Post to the channel ---
 
 @announce_router.callback_query(F.data == "announce_channel")
 async def announce_channel_start(callback: CallbackQuery, state: FSMContext):
@@ -130,14 +130,14 @@ async def announce_channel_send(callback: CallbackQuery, state: FSMContext):
 
     reply_markup = None
     if attach:
-        # Получаем info основного бота (юзеры знают основного бота)
+        # Get the identity of the main bot, which users recognize.
         bot_info = await bot.get_me()
         reply_markup = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="Открыть бота", url=f"https://t.me/{bot_info.username}")]
         ])
 
     try:
-        # Постим в канал через main bot (бот добавлен в канал)
+        # Post through the main bot, which belongs to the channel.
         await bot.send_message(
             chat_id=news_id,
             text=post_text,
@@ -150,7 +150,7 @@ async def announce_channel_send(callback: CallbackQuery, state: FSMContext):
         await callback.message.edit_text(f"Ошибка отправки в канал: {e}")
 
 
-# --- Отмена объявления ---
+# --- Cancel the announcement ---
 
 @announce_router.callback_query(F.data == "announce_cancel")
 async def announce_cancel(callback: CallbackQuery, state: FSMContext):

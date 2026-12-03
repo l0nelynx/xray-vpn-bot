@@ -1,7 +1,7 @@
 import logging
 import os
 import sys
-from decimal import Decimal # Обязательно добавляем
+from decimal import Decimal # Preserve precision when converting numeric columns.
 
 import sqlalchemy as sa
 
@@ -25,7 +25,7 @@ dst_meta.reflect(bind=dst)
 SKIP = {"alembic_version", "sqlite_sequence"}
 
 with src.connect() as src_conn, dst.begin() as dst_conn:
-    # 1. Тракнуем таблицы в Postgres
+    # 1. Truncate the PostgreSQL tables.
     if dst.dialect.name == "postgresql":
         targets = [t.name for t in dst_meta.sorted_tables if t.name not in SKIP]
         if targets:
@@ -33,7 +33,7 @@ with src.connect() as src_conn, dst.begin() as dst_conn:
             log.info("truncating %d tables", len(targets))
             dst_conn.execute(sa.text(f"TRUNCATE {quoted} RESTART IDENTITY CASCADE"))
 
-    # 2. Перенос данных
+    # 2. Copy the data.
     for table in dst_meta.sorted_tables:
         if table.name in SKIP:
             continue
@@ -41,8 +41,8 @@ with src.connect() as src_conn, dst.begin() as dst_conn:
             log.warning("table %s not in source — skipping", table.name)
             continue
 
-        # Читаем через sa.text(), чтобы избежать TypeError: must be real number, not str
-        # Это отключает автоматические процессоры типов SQLAlchemy для источника
+        # Read with sa.text() to avoid "TypeError: must be real number, not str".
+        # This bypasses SQLAlchemy's type processors for the source database.
         raw_rows = list(src_conn.execute(sa.text(f"SELECT * FROM {table.name}")).mappings())
         
         if not raw_rows:
@@ -51,25 +51,25 @@ with src.connect() as src_conn, dst.begin() as dst_conn:
         
         log.info("%s: copying %d rows", table.name, len(raw_rows))
 
-        # Определяем типы колонок для ручной коррекции
+        # Identify column types that need explicit conversion.
         bool_cols = [c.name for c in table.columns if isinstance(c.type, sa.Boolean)]
-        # В SQLAlchemy Numeric и Float покрывают все дробные типы
+        # SQLAlchemy Numeric and Float cover the fractional types here.
         num_cols = [c.name for c in table.columns if isinstance(c.type, (sa.Numeric, sa.Float))]
 
         rows: list[dict] = []
         for r in raw_rows:
             row = dict(r)
             
-            # Чиним Booleans (SQLite 0/1 -> Python True/False)
+            # Convert SQLite 0/1 values to Python booleans.
             for c in bool_cols:
                 if c in row and row[c] is not None:
                     row[c] = bool(row[c])
             
-            # Чиним Decimals (String/Float -> Python Decimal)
+            # Convert string and float values to Decimal.
             for c in num_cols:
                 if c in row and row[c] is not None:
                     try:
-                        # Принудительно в Decimal через строку для точности
+                        # Convert via a string to preserve decimal precision.
                         row[c] = Decimal(str(row[c]))
                     except Exception:
                         pass
@@ -78,7 +78,7 @@ with src.connect() as src_conn, dst.begin() as dst_conn:
 
         dst_conn.execute(table.insert(), rows)
 
-    # 3. Обновляем сиквенсы
+    # 3. Update the sequences.
     if dst.dialect.name == "postgresql":
         for table in dst_meta.sorted_tables:
             if table.name in SKIP:

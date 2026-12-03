@@ -13,7 +13,7 @@ from app.settings import secrets
 
 router = Router()
 
-# Тексты кнопок главного меню
+# Main menu button labels
 BTN_USERS = "Пользователи"
 BTN_CLEANUP = "Очистка БД"
 BTN_FILL_USERNAMES = "Заполнить username"
@@ -77,7 +77,7 @@ async def _admin_stats_text() -> str:
     )
 
 
-# ==================== /admin — Главное меню ====================
+# ==================== /admin main menu ====================
 
 @router.message(Command("admin"), F.from_user.id == secrets.get('admin_id'))
 async def cmd_admin(message: Message, state: FSMContext):
@@ -86,7 +86,7 @@ async def cmd_admin(message: Message, state: FSMContext):
     await message.answer(text, parse_mode='HTML', reply_markup=admin_menu_kb())
 
 
-# ==================== Закрыть админку ====================
+# ==================== Close the admin panel ====================
 
 @router.message(F.text == BTN_CLOSE, F.from_user.id == secrets.get('admin_id'))
 async def admin_close(message: Message, state: FSMContext):
@@ -94,7 +94,7 @@ async def admin_close(message: Message, state: FSMContext):
     await message.answer("Админ-панель закрыта.", reply_markup=ReplyKeyboardRemove())
 
 
-# ==================== Возврат в главное меню (inline) ====================
+# ==================== Return to the main menu (inline keyboard) ====================
 
 @router.callback_query(F.data == "admin_back")
 async def admin_back(callback: CallbackQuery, state: FSMContext):
@@ -105,13 +105,13 @@ async def admin_back(callback: CallbackQuery, state: FSMContext):
     await callback.message.edit_text(text, parse_mode='HTML')
 
 
-# noop для кнопки-счётчика страниц
+# Ignore clicks on the page indicator.
 @router.callback_query(F.data == "noop")
 async def noop(callback: CallbackQuery):
     await callback.answer()
 
 
-# ==================== Подключение под-роутеров ====================
+# ==================== Register child routers ====================
 
 from .users import users_router
 from .ban import ban_router

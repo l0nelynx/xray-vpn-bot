@@ -232,7 +232,7 @@ privacy_policy = f"""
 Контакты: {secrets.get('support_bot_id')}
 """
 
-# Сообщения об ошибках и статусе
+# Error and status messages
 subscription_messages = {
     'payment_success_thanks': "Спасибо за покупку!",
     'payment_success_new': "<b>PRO-подписка оформлена</b>",
@@ -248,7 +248,7 @@ subscription_messages = {
     'user_found_updating': "Пользователь найден — обновление данных",
 }
 
-# Форматированные сообщения для выдачи подписки
+# Formatted subscription delivery messages
 subscription_response_templates = {
     'new_paid': """Спасибо за покупку!
 
@@ -293,7 +293,7 @@ subscription_response_templates = {
 <code>{link}</code>""",
 }
 
-# Сообщение для администратора о транзакции
+# Transaction notification for the administrator
 admin_transaction_message = """Транзакция ID: {transaction_id}
 Способ оплаты: {payment_method}
 Сумма: {amount}
@@ -301,7 +301,7 @@ admin_transaction_message = """Транзакция ID: {transaction_id}
 UserId: {user_id}
 Количество дней: {days}"""
 
-# Сообщения для миграции подписки из Marzban в RemnaWave
+# Messages for subscription migration from Marzban to Remnawave
 marzban_user_with_upgrade_option = """<b>Мы обновили инфраструктуру!</b>
 
 Новые серверы — стабильнее и надёжнее:
@@ -353,7 +353,7 @@ migration_in_progress = """<b>Переносим подписку на новы�
 Это займёт несколько секунд
 """
 
-# Шаблон уведомления администратора о миграции
+# Administrator notification template for migrations
 admin_migration_message = """✅ <b>Миграция пользователя успешна</b>
 
 👤 Пользователь: @{username}

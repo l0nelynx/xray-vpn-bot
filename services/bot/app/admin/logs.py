@@ -7,7 +7,7 @@ from .router import BTN_LOGS
 logs_router = Router()
 
 
-# ==================== Логи ошибок (reply-кнопка) ====================
+# ==================== Error logs (reply keyboard) ====================
 
 @logs_router.message(F.text == BTN_LOGS, F.from_user.id == secrets.get('admin_id'))
 async def admin_error_logs(message: Message):
@@ -23,7 +23,7 @@ async def admin_error_logs(message: Message):
         await message.answer(full_text, parse_mode='HTML')
         return
 
-    # Слишком длинный текст — отправляем по одной записи
+    # Send long logs one entry at a time.
     for entry in error_log_handler.get_entries():
         ts = entry.timestamp.strftime("%Y-%m-%d %H:%M:%S")
         msg = entry.message[:500] if len(entry.message) > 500 else entry.message

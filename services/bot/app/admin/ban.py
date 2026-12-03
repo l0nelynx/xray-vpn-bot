@@ -13,7 +13,7 @@ from .users import _show_user_card
 ban_router = Router()
 
 
-# ==================== Бан / Разбан (из карточки пользователя) ====================
+# ==================== Ban or unban from a user card ====================
 
 @ban_router.callback_query(F.data.startswith("admin_ban:"))
 async def admin_ban(callback: CallbackQuery):
@@ -49,7 +49,7 @@ async def admin_unban(callback: CallbackQuery):
     await _show_user_card(callback, tg_id)
 
 
-# ==================== Бан/Разбан по ID или username (reply-кнопка) ====================
+# ==================== Ban or unban by ID or username (reply keyboard) ====================
 
 @ban_router.message(F.text == BTN_BAN, F.from_user.id == secrets.get('admin_id'))
 async def admin_ban_input_start(message: Message, state: FSMContext):
@@ -69,7 +69,7 @@ async def admin_ban_input_process(message: Message, state: FSMContext):
         await _toggle_ban_and_respond(message, tg_id)
         return
 
-    # Поиск по username
+    # Search by username.
     users = await rq.get_all_users_by_username(text)
 
     if not users:
@@ -80,7 +80,7 @@ async def admin_ban_input_process(message: Message, state: FSMContext):
         await _toggle_ban_and_respond(message, users[0]["tg_id"])
         return
 
-    # Несколько совпадений — disambiguation
+    # Let the operator choose between multiple matches.
     buttons = []
     for u in users:
         banned = " [BAN]" if u["is_banned"] else ""

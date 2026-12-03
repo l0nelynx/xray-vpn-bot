@@ -23,7 +23,7 @@ async def _get_user_rw_id(tg_id: int, username: str) -> int | None:
 
 
 def _build_devices_keyboard(devices: list, lang, page: int = 0) -> InlineKeyboardMarkup:
-    """Строит клавиатуру со списком устройств с пагинацией."""
+    """Build a keyboard for a page of devices."""
     total = len(devices)
     total_pages = max(1, (total + DEVICES_PER_PAGE - 1) // DEVICES_PER_PAGE)
     page = max(0, min(page, total_pages - 1))
@@ -46,7 +46,7 @@ def _build_devices_keyboard(devices: list, lang, page: int = 0) -> InlineKeyboar
             )
         ])
 
-    # Навигация по страницам
+    # Page navigation
     if total_pages > 1:
         nav_row = []
         if page > 0:
@@ -61,7 +61,7 @@ def _build_devices_keyboard(devices: list, lang, page: int = 0) -> InlineKeyboar
 
 
 def _build_device_info_keyboard(device_index: int, page: int, lang) -> InlineKeyboardMarkup:
-    """Строит клавиатуру для конкретного устройства."""
+    """Build the keyboard for a single device."""
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=lang.btn_delete_device, callback_data=f"hwid_delete:{device_index}")],
         [InlineKeyboardButton(text=lang.btn_back_to_devices, callback_data=f"hwid_page:{page}")],
@@ -70,7 +70,7 @@ def _build_device_info_keyboard(device_index: int, page: int, lang) -> InlineKey
 
 
 def _format_datetime(dt) -> str:
-    """Форматирует datetime для отображения."""
+    """Format a datetime for display."""
     if dt is None:
         return "—"
     if hasattr(dt, 'strftime'):
@@ -83,7 +83,7 @@ def _format_datetime(dt) -> str:
 # ============================================================================
 
 async def _show_devices(message_func, tg_id: int, username: str, lang, page: int = 0):
-    """Общая логика показа списка устройств."""
+    """Display the device list using the shared pagination flow."""
     rw_id = await _get_user_rw_id(tg_id, username)
     if rw_id is None:
         await message_func(
@@ -210,7 +210,7 @@ async def cb_device_delete(callback: CallbackQuery):
 
     if result is not None:
         await callback.answer(lang.msg_device_deleted, show_alert=True)
-        # Возвращаем на страницу, корректируя если она стала пустой
+        # Return to the current page or the preceding page if it is now empty.
         page = device_index // DEVICES_PER_PAGE
         remaining = len(response.devices) - 1
         max_page = max(0, (remaining + DEVICES_PER_PAGE - 1) // DEVICES_PER_PAGE - 1)

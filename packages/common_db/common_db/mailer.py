@@ -21,8 +21,10 @@ class MailerError(Exception):
 
 
 def _addr_domain(value: str) -> str | None:
-    """Достать домен из адреса вида `Name <user@host>` или `user@host`.
-    Возвращает host часть или None, если адрес невалидный."""
+    """
+    Extract the domain from `Name <user@host>` or `user@host`.
+    Return None if the address is invalid.
+    """
     _, addr = parseaddr(value)
     if not addr or "@" not in addr:
         return None
@@ -47,9 +49,9 @@ async def send_email(
     msg["From"] = sender
     msg["To"] = to
     msg["Subject"] = subject
-    # SpamAssassin: MISSING_DATE / MISSING_MID. Без Date/Message-ID письмо
-    # выглядит как генерируемый ботом спам — добавляем оба заголовка по
-    # RFC 5322. make_msgid ставит угловые скобки и FQDN автоматически.
+    # SpamAssassin flags missing Date and Message-ID headers (MISSING_DATE and MISSING_MID).
+    # Set both RFC 5322 headers so automated messages pass those checks.
+    # make_msgid supplies the angle brackets and fully qualified domain name.
     msg["Date"] = formatdate(localtime=True)
     msg["Message-ID"] = make_msgid(domain=sender_domain)
     msg.set_content(text)
@@ -88,8 +90,8 @@ async def send_email(
             timeout=20,
         )
     except aiosmtplib.SMTPResponseException as exc:
-        # Сервер ответил числовым кодом — это самый информативный класс
-        # ошибок (auth fail / sender rejected / quota / spam policy).
+        # The SMTP reply code distinguishes authentication failures, rejected senders,
+        # quota limits and spam policy errors.
         logger.error(
             "SMTP send to %s failed: %s code=%s message=%r",
             to, type(exc).__name__, exc.code, exc.message,

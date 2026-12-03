@@ -17,7 +17,7 @@ depends_on = None
 
 
 def upgrade() -> None:
-    # 1. Таблица users: переводим PK и поле vip (на случай больших значений)
+    # 1. Widen the users primary key and vip field to accommodate large values.
     with op.batch_alter_table("users") as batch:
         batch.alter_column("id",
                            existing_type=sa.Integer(),
@@ -28,7 +28,7 @@ def upgrade() -> None:
                            type_=sa.BigInteger(),
                            existing_nullable=True)
 
-    # 2. Таблица support_tickets: переводим PK и FK на пользователя
+    # 2. Widen the support_tickets primary key and its foreign key to users.
     with op.batch_alter_table("support_tickets") as batch:
         batch.alter_column("id",
                            existing_type=sa.Integer(),
@@ -39,8 +39,8 @@ def upgrade() -> None:
                            type_=sa.BigInteger(),
                            existing_nullable=False)
 
-    # 3. Таблица support_messages: переводим FK на тикет
-    # (id там уже BigInteger по версии 0006)
+    # 3. Widen the support_messages foreign key to support_tickets.
+    # Migration 0006 already uses BigInteger for the message id.
     with op.batch_alter_table("support_messages") as batch:
         batch.alter_column("ticket_id",
                            existing_type=sa.Integer(),
@@ -53,8 +53,8 @@ def upgrade() -> None:
                            type_=sa.BigInteger(),
                            existing_nullable=False)
 
-    # 4. Таблица tariff_plans: если есть FK на внешние профили
-    # Проверяем наличие колонки перед изменением (согласно вашему стилю)
+    # 4. Widen the tariff_plans foreign key to external profiles if present.
+    # Check that the column exists before altering it.
     bind = op.get_bind()
     insp = sa.inspect(bind)
     columns = [c["name"] for c in insp.get_columns("tariff_plans")]
@@ -69,7 +69,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Возврат к Integer (может вызвать ошибку, если данные уже превышают лимит)
+    # Reverting to Integer can fail if existing values exceed its range.
     with op.batch_alter_table("support_messages") as batch:
         batch.alter_column("ticket_id",
                            existing_type=sa.BigInteger(),

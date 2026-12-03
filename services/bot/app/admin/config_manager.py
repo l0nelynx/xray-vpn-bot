@@ -14,7 +14,7 @@ config_router = Router()
 
 PER_PAGE = 10
 
-# Ключи, значения которых маскируются в интерфейсе
+# Mask the values of these keys in the interface.
 SENSITIVE_KEYS = {
     "token", "support_token", "admin_bot_token", "crypto_bot_token",
     "auth_pass", "crystal_secret", "crystal_salt", "apay_secret",
@@ -23,7 +23,7 @@ SENSITIVE_KEYS = {
 
 
 def _mask_value(key: str, value) -> str:
-    """Маскирует значение чувствительных ключей."""
+    """Mask the values of sensitive configuration keys."""
     if key in SENSITIVE_KEYS:
         s = str(value)
         if len(s) <= 4:
@@ -43,7 +43,7 @@ def _type_label(value) -> str:
 
 
 def _is_modified(key: str) -> bool:
-    """Проверяет, было ли значение изменено относительно оригинала."""
+    """Check whether the setting differs from its original value."""
     return secrets.get(key) != _original_config.get(key)
 
 
@@ -67,7 +67,7 @@ def _build_config_list(page: int):
             )
         ])
 
-    # Навигация
+    # Navigation
     nav_row = []
     if page > 0:
         nav_row.append(InlineKeyboardButton(text="◀", callback_data=f"cfg_list:{page - 1}"))
@@ -114,7 +114,7 @@ def _build_param_card(key: str):
     return text, InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
-# ==================== Конфигурация (reply-кнопка) ====================
+# ==================== Configuration (reply keyboard) ====================
 
 @config_router.message(F.text == BTN_CONFIG, F.from_user.id == secrets.get('admin_id'))
 async def admin_config_btn(message: Message):
@@ -122,7 +122,7 @@ async def admin_config_btn(message: Message):
     await message.answer(text, parse_mode='HTML', reply_markup=kb)
 
 
-# ==================== Пагинация списка параметров ====================
+# ==================== Settings list pagination ====================
 
 @config_router.callback_query(F.data.startswith("cfg_list:"))
 async def config_list_page(callback: CallbackQuery):
@@ -133,7 +133,7 @@ async def config_list_page(callback: CallbackQuery):
     await callback.message.edit_text(text, parse_mode='HTML', reply_markup=kb)
 
 
-# ==================== Карточка параметра ====================
+# ==================== Setting details ====================
 
 @config_router.callback_query(F.data.startswith("cfg_param:"))
 async def config_param_card(callback: CallbackQuery):
@@ -147,7 +147,7 @@ async def config_param_card(callback: CallbackQuery):
     await callback.message.edit_text(text, parse_mode='HTML', reply_markup=kb)
 
 
-# ==================== Редактирование параметра ====================
+# ==================== Edit a setting ====================
 
 @config_router.callback_query(F.data.startswith("cfg_edit:"))
 async def config_edit_start(callback: CallbackQuery, state: FSMContext):
@@ -190,7 +190,7 @@ async def config_edit_save(message: Message, state: FSMContext):
     original = _original_config.get(key)
     ref_value = original if original is not None else secrets[key]
 
-    # Валидация и приведение типа
+    # Validate the value and convert it to the expected type.
     try:
         if isinstance(ref_value, bool):
             if raw.lower() in ("true", "1", "yes", "да"):
@@ -228,7 +228,7 @@ async def config_edit_save(message: Message, state: FSMContext):
     )
 
 
-# ==================== Сброс параметра ====================
+# ==================== Reset a setting ====================
 
 @config_router.callback_query(F.data.startswith("cfg_reset:"))
 async def config_reset_param(callback: CallbackQuery):

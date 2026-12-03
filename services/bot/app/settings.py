@@ -59,7 +59,7 @@ async def run_webserver():
     server = uvicorn.Server(config)
     await server.serve()
 
-# Загрузка конфигурации при импорте модуля
+# Load configuration when the module is imported.
 try:
     _yaml_secrets = load_config()
 except Exception as e:
@@ -72,16 +72,16 @@ from common_db.runtime_config import DualSourceConfig, set_crypto_secret
 set_crypto_secret(str(_yaml_secrets.get("payments_secrets_key") or _yaml_secrets.get("dashboard_secret") or ""))
 secrets = DualSourceConfig(_yaml_secrets)
 
-# Сохраняем оригинальные значения config.yml (для config_manager)
+# Keep the original config.yml values for config_manager.
 _original_config = copy.deepcopy(_yaml_secrets)
 
-# Убедитесь, что токен существует перед созданием бота
+# Check that the token is present before creating the bot.
 if not secrets.get('token'):
     raise ValueError("❌ CRITICAL: 'token' is not set in config.yml!")
 
 
 bot = Bot(token=secrets.get('token'))
-# Admin bot (отдельный бот для админ-панели)
+# Separate bot for the admin panel
 if secrets.get('admin_bot_token'):
     admin_bot = Bot(token=secrets.get('admin_bot_token'))
 else:

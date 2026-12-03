@@ -18,9 +18,9 @@ depends_on = None
 def upgrade() -> None:
     if op.get_bind().dialect.name != "postgresql":
         return
-    # Изменяем тип последовательностей на BIGINT
+    # Widen the sequences to BIGINT.
     op.execute("ALTER SEQUENCE support_users_user_id_seq AS BIGINT")
-    # Если у таблицы users тоже были большие ID
+    # The users table may already contain large IDs.
     op.execute("ALTER SEQUENCE users_id_seq AS BIGINT")
     op.execute("ALTER SEQUENCE support_tickets_id_seq AS BIGINT")
 
