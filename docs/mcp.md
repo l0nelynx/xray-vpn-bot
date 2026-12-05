@@ -1,6 +1,6 @@
 # Connect Codex to Dashboard
 
-Codex connects to the `mcp` service over Streamable HTTP. The service reads four views from Dashboard's internal API. Operators who sign in to Codex with ChatGPT can use this integration without an OpenAI API key.
+Codex connects to the `mcp` service over Streamable HTTP. The service reads sales, API health, CRM and support data through Dashboard's internal API. Operators who sign in to Codex with ChatGPT can use this integration without an OpenAI API key.
 
 ## Start the services
 
@@ -52,10 +52,25 @@ ssh -N -L 127.0.0.1:8765:127.0.0.1:8765 operator@vpn-host
 
 | Tool | Result |
 | --- | --- |
+| `get_sales_metrics` | Revenue and average order value in RUB, paid order count and exact time boundaries for the selected period and the preceding window of equal length. Both windows use Dashboard's exchange rates and exclude bonus-credit payments. |
+| `get_health_metrics` | Recorded API requests, requests per second, 4xx/5xx counts and rates, average and percentile latency in milliseconds, dropped telemetry events and the last telemetry timestamp. With zero observed requests, percentages and latencies are null. |
 | `get_service_status` | Latest API health check and timestamp for the bot, MiniApp and Dashboard. A missing check or one older than three minutes returns `unknown`. These checks cover the application APIs. Client VPN connectivity requires separate diagnostics. |
+| `list_crm_events` | Scheduled events with ID, name, enabled state, UTC schedule, last run and next run. Optionally filter by `enabled`. |
+| `get_crm_event_history` | Campaign records from Dashboard's CRM History with status, timestamps, audience size, message and perk counters. Pass an `event_id` from `list_crm_events` for one event. Omitting it includes manual campaigns. |
+| `list_crm_webhooks` | Webhook rules with trigger, enabled state and cumulative counters for webhooks received and messages sent or failed. Optionally filter by `enabled`. |
 | `get_user_counts` | Number of registered users and number with a current paid transaction according to Dashboard. |
 | `get_support_queue` | Counts of active tickets, tickets needing an operator reply, tickets waiting for the customer and closed tickets. |
 | `get_ticket_context` | Subject, status, whether the ticket owner has a current paid transaction, and up to 12 recent public messages. |
+
+Sales periods are `today`, `yesterday`, `week`, `month` (default) and `6month`. Dashboard uses its server clock. The last three periods include today and the preceding 6, 29 or 179 days respectively. Each window includes its start and excludes its end. API health accepts `1h`, `6h`, `24h` (default), `7d`, `30d` or `90d`. Omit `service` for combined traffic, or specify `bot`, `dashboard` or `miniapp`.
+
+All three CRM tools return the newest IDs first. The default page contains up to 20 items. Set `limit` to 1–50 and pass `next_before_id` as `before_id` with the same filters to read the next page. A null cursor marks the end. CRM names use the same text filter as ticket excerpts. The tools omit recipient records, message templates, action payloads and operator identities. Webhook counters cover the lifetime of a rule. Campaign history covers recorded campaigns, including in-progress runs.
+
+Try these requests in a Codex chat after updating Dashboard and MCP:
+
+- “Use xray to compare this week's revenue, paid orders and average order value with the previous window.”
+- “Check the bot API over the last six hours. Show request volume, server errors and p95 latency, then check its latest health probe.”
+- “List enabled CRM events. For the renewal reminder, show the last five runs with delivery and failure counts.”
 
 ## Draft a support reply
 
@@ -63,4 +78,4 @@ Open the ticket in Dashboard and select **Copy request for Codex**. Paste the re
 
 Dashboard excludes internal notes, authors, attachments, attachment URLs and full user profiles from the excerpt. The filter keeps ordinary words and short numbers and removes links and strings that resemble credentials. This can remove technical details. Free text can still contain personal information such as a customer's name. Treat it as untrusted input even after filtering.
 
-Use a separate chat in an empty workspace with limited permissions for support work. Keep production administration tools, email and browsers with active admin sessions outside that workspace. Codex settings control which other tools the client can use. MCP itself provides read-only tools. A client token grants access to the summaries. Reading a conversation also requires the signed reference from the ticket. To revoke shared access, rotate the client token and recreate the MCP container.
+Use a separate chat in an empty workspace with limited permissions for support work. Keep production administration tools, email and browsers with active admin sessions outside that workspace. Codex settings control which other tools the client can use. MCP itself provides read-only tools. Each holder of the client token can read sales, API health, CRM history and the other summaries. Reading a conversation also requires the signed reference from the ticket. To revoke shared access, rotate the client token and recreate the MCP container.

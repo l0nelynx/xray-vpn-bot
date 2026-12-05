@@ -3,16 +3,20 @@
 import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
+from typing import Annotated, Literal
 
-from common_db.models import ApiServiceStatus, SupportMessage, SupportTicket, User
+from common_db.models import (
+    ApiServiceStatus, CrmCampaign, CrmEvent, CrmWebhookRule, SupportMessage, SupportTicket, User,
+)
 from common_db.repo import support, users
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from ..database.session import async_session
 from ..mcp_access import authorized_ticket, require_mcp
-from .api_health import SERVICES
+from . import stats
+from .api_health import SERVICES, traffic_summary
 
 router = APIRouter(
     prefix="/internal/mcp", dependencies=[Depends(require_mcp)], include_in_schema=False
@@ -37,6 +41,85 @@ def excerpt(value: str) -> str:
         if word != "[redacted]" or not words or words[-1] != word:
             words.append(word)
     return " ".join(words)[:1000]
+
+
+@router.get("/sales")
+async def sales(period: Literal["today", "yesterday", "week", "month", "6month"] = "month"):
+    rates = await stats.get_rates()
+    async with async_session() as session:
+        return await stats.sales_metrics(session, rates, period)
+
+
+@router.get("/health")
+async def health(
+    window: Literal["1h", "6h", "24h", "7d", "30d", "90d"] = "24h",
+    service: Literal["miniapp", "bot", "dashboard"] | None = None,
+):
+    async with async_session() as session:
+        metrics = await traffic_summary(session, window, service)
+    if not metrics["requests"]:
+        for key in metrics:
+            if key.endswith(("_rate", "_ms")):
+                metrics[key] = None
+    return {"window": window, "service": service, **metrics}
+
+
+PageSize = Annotated[int, Query(ge=1, le=50)]
+OptionalRecordId = Annotated[int | None, Query(ge=1, le=2**63 - 1)]
+
+
+async def _crm_page(query, id_column, before_id, limit):
+    if before_id is not None:
+        query = query.where(id_column < before_id)
+    async with async_session() as session:
+        result = await session.execute(query.order_by(id_column.desc()).limit(limit + 1))
+        rows = result.mappings().all()
+    return {
+        "items": [{**row, "name": excerpt(row["name"])} for row in rows[:limit]],
+        "next_before_id": rows[limit - 1]["id"] if len(rows) > limit else None,
+    }
+
+
+@router.get("/crm/events")
+async def crm_events(
+    enabled: bool | None = None, before_id: OptionalRecordId = None, limit: PageSize = 20,
+):
+    query = select(
+        CrmEvent.id, CrmEvent.name, CrmEvent.enabled, CrmEvent.frequency, CrmEvent.weekday,
+        CrmEvent.run_at_time, CrmEvent.last_run_at, CrmEvent.next_run_at,
+    )
+    if enabled is not None:
+        query = query.where(CrmEvent.enabled == enabled)
+    return await _crm_page(query, CrmEvent.id, before_id, limit)
+
+
+@router.get("/crm/history")
+async def crm_history(
+    event_id: OptionalRecordId = None, before_id: OptionalRecordId = None, limit: PageSize = 20,
+):
+    query = select(
+        CrmCampaign.id, CrmCampaign.event_id, CrmCampaign.name, CrmCampaign.status,
+        CrmCampaign.created_at, CrmCampaign.started_at, CrmCampaign.completed_at,
+        CrmCampaign.total_targets, CrmCampaign.messages_sent, CrmCampaign.messages_failed,
+        CrmCampaign.perks_applied, CrmCampaign.perks_failed,
+    )
+    if event_id is not None:
+        query = query.where(CrmCampaign.event_id == event_id)
+    return await _crm_page(query, CrmCampaign.id, before_id, limit)
+
+
+@router.get("/crm/webhooks")
+async def crm_webhooks(
+    enabled: bool | None = None, before_id: OptionalRecordId = None, limit: PageSize = 20,
+):
+    query = select(
+        CrmWebhookRule.id, CrmWebhookRule.name, CrmWebhookRule.enabled,
+        CrmWebhookRule.scope, CrmWebhookRule.event, CrmWebhookRule.webhooks_received,
+        CrmWebhookRule.messages_sent, CrmWebhookRule.messages_failed,
+    )
+    if enabled is not None:
+        query = query.where(CrmWebhookRule.enabled == enabled)
+    return await _crm_page(query, CrmWebhookRule.id, before_id, limit)
 
 
 @router.get("/status")

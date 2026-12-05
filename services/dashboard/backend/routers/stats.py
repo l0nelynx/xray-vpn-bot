@@ -133,12 +133,12 @@ def _prev_range(date_from: str | None, date_to: str | None):
     return (f - delta).isoformat(timespec="seconds"), f.isoformat(timespec="seconds")
 
 
-async def _revenue_in_range(session, rates, date_from, date_to) -> float:
+async def _sales_in_range(session, rates, date_from, date_to) -> dict:
     q = (
-        select(Transaction.payment_method, func.sum(Transaction.amount).label("total"))
+        select(Transaction.payment_method, func.sum(Transaction.amount).label("total"),
+               func.count().label("orders"))
         .where(
             Transaction.order_status.in_(_repo_users.PAID_ORDER_STATUSES),
-            Transaction.amount != None,
             _revenue_payment_filter(),
         )
         .group_by(Transaction.payment_method)
@@ -147,20 +147,25 @@ async def _revenue_in_range(session, rates, date_from, date_to) -> float:
         q = q.where(Transaction.created_at >= date_from)
     if date_to:
         q = q.where(Transaction.created_at < date_to)
-    rows = await session.execute(q)
-    return sum(convert_to_rub(float(r.total or 0), r.payment_method, rates) for r in rows)
+    rows = (await session.execute(q)).all()
+    revenue = sum(convert_to_rub(float(r.total or 0), r.payment_method, rates) for r in rows)
+    orders = sum(r.orders for r in rows)
+    return {
+        "from": date_from, "to": date_to, "revenue": round(revenue, 2), "orders": orders,
+        "avg_order": round(revenue / orders, 2) if orders else 0.0,
+    }
 
 
-async def _orders_in_range(session, date_from, date_to) -> int:
-    q = select(func.count()).select_from(Transaction).where(
-        Transaction.order_status.in_(_repo_users.PAID_ORDER_STATUSES),
-        _revenue_payment_filter(),
-    )
-    if date_from:
-        q = q.where(Transaction.created_at >= date_from)
-    if date_to:
-        q = q.where(Transaction.created_at < date_to)
-    return await session.scalar(q) or 0
+async def sales_metrics(session, rates, period):
+    """Compare paid orders in two consecutive windows using the same exchange rates."""
+    date_from, date_to = _period_range(period)
+    prev_from, prev_to = _prev_range(date_from, date_to)
+
+    return {
+        "period": period, "currency": "RUB",
+        "current": await _sales_in_range(session, rates, date_from, date_to),
+        "previous": await _sales_in_range(session, rates, prev_from, prev_to),
+    }
 
 
 async def _new_users_in_range(session, date_from, date_to) -> int:
@@ -187,18 +192,14 @@ async def summary(period: str = Query("month"), _: str = Depends(get_current_use
     """Period-aware KPI bundle: each metric carries its current value and the
     value for the equal-length previous window so the UI can show deltas. Plus
     all-time context (users, active subs, conversion, lifetime revenue)."""
-    date_from, date_to = _period_range(period)
-    prev_from, prev_to = _prev_range(date_from, date_to)
     now = datetime.now()
     rates = await get_rates()
 
     async with async_session() as session:
-        rev = await _revenue_in_range(session, rates, date_from, date_to)
-        rev_prev = await _revenue_in_range(session, rates, prev_from, prev_to)
-        orders = await _orders_in_range(session, date_from, date_to)
-        orders_prev = await _orders_in_range(session, prev_from, prev_to)
-        new_users = await _new_users_in_range(session, date_from, date_to)
-        new_users_prev = await _new_users_in_range(session, prev_from, prev_to)
+        sales = await sales_metrics(session, rates, period)
+        current, previous = sales["current"], sales["previous"]
+        new_users = await _new_users_in_range(session, current["from"], current["to"])
+        new_users_prev = await _new_users_in_range(session, previous["from"], previous["to"])
 
         total_users = await _repo_users.count_users(session)
         active_subs = await _repo_users.count_paid_users(session, now=now)
@@ -215,16 +216,13 @@ async def summary(period: str = Query("month"), _: str = Depends(get_current_use
             convert_to_rub(float(r.total or 0), r.payment_method, rates) for r in method_rows
         )
 
-    avg = round(rev / orders, 2) if orders else 0.0
-    avg_prev = round(rev_prev / orders_prev, 2) if orders_prev else 0.0
     conversion = round(active_subs / total_users * 100, 1) if total_users else 0.0
 
     return {
         "period": period,
-        "revenue": {"value": round(rev, 2), "prev": round(rev_prev, 2)},
-        "orders": {"value": orders, "prev": orders_prev},
+        **{key: {"value": current[key], "prev": previous[key]}
+           for key in ("revenue", "orders", "avg_order")},
         "new_users": {"value": new_users, "prev": new_users_prev},
-        "avg_order": {"value": avg, "prev": avg_prev},
         "totals": {
             "total_users": total_users,
             "active_subs": active_subs,

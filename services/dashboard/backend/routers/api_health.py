@@ -79,6 +79,14 @@ def _stats(rows) -> dict:
     }
 
 
+async def traffic_summary(session, window: str, service: str | None):
+    rows = await _metric_rows(session, window, service)
+    stats = _stats(rows)
+    stats["avg_rps"] = round(stats["requests"] / (RANGES[window] * 3600), 3)
+    stats["last_telemetry_at"] = max((r.bucket_start for r in rows), default=None)
+    return stats
+
+
 @router.get("/summary")
 async def summary(
     range: str = Query("24h"), service: str | None = Query(None),
@@ -87,11 +95,8 @@ async def summary(
     if range not in RANGES or (service and service not in SERVICES):
         raise HTTPException(400, "invalid range or service")
     async with async_session() as session:
-        rows = await _metric_rows(session, range, service)
+        stats = await traffic_summary(session, range, service)
         statuses = list((await session.scalars(select(ApiServiceStatus).order_by(ApiServiceStatus.service))).all())
-    stats = _stats(rows)
-    stats["avg_rps"] = round(stats["requests"] / (RANGES[range] * 3600), 3)
-    stats["last_telemetry_at"] = max((r.bucket_start for r in rows), default=None)
     stats["services"] = [{
         "service": s.service, "is_healthy": s.is_healthy, "checked_at": s.checked_at,
         "last_ok_at": s.last_ok_at, "last_error": s.last_error,

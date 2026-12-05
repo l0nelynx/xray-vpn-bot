@@ -7,6 +7,7 @@ import json
 import socket
 from threading import Thread
 import time
+from unittest.mock import AsyncMock
 
 import httpx
 import jwt
@@ -20,7 +21,11 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from common_db import Base
 from common_db.api_health import utc_iso
 from common_db.models import (
+    ApiMetricMinute,
     ApiServiceStatus,
+    CrmCampaign,
+    CrmEvent,
+    CrmWebhookRule,
     SupportAttachment,
     SupportMessage,
     SupportTicket,
@@ -30,6 +35,79 @@ from common_db.models import (
 from dashboard.backend import mcp_access
 from dashboard.backend.routers import mcp_reads, support
 from services.mcp.server import create_app
+
+
+TOOLS = {
+    "get_service_status", "get_user_counts", "get_support_queue", "get_ticket_context",
+    "get_sales_metrics", "get_health_metrics", "list_crm_events", "get_crm_event_history",
+    "list_crm_webhooks",
+}
+
+
+def seed_reports(db):
+    now = datetime.now().replace(hour=12, minute=0, second=0, microsecond=0)
+    for i, (days, status, method, amount) in enumerate([
+        (1, "delivered", "CRYPTOPAY", 2), (1, "confirmed", "SBP_APAY", 50),
+        (1, "confirmed", "BONUS_CREDITS", 100), (1, "pending", "SBP_APAY", 70),
+        (2, "confirmed", "SBP_APAY", 25), (2, "confirmed", None, None),
+    ]):
+        db.add(Transaction(
+            transaction_id=f"sale-{i}", vless_uuid="private", user_id=1,
+            created_at=(now - timedelta(days=days)).isoformat(), order_status=status,
+            delivery_status=1, days_ordered=1, payment_method=method, amount=amount,
+        ))
+    timestamp = utc_iso()
+    db.add_all([
+        ApiMetricMinute(bucket_start=timestamp, service="bot", method="GET", route="/private",
+                        status_code=500, request_count=2, duration_sum_ms=5000, duration_max_ms=3000,
+                        histogram_json='{"2000":1,"5000":1}'),
+        ApiMetricMinute(bucket_start=timestamp, service="miniapp", method="GET", route="/private",
+                        status_code=200, request_count=1, duration_sum_ms=50, duration_max_ms=50),
+        CrmEvent(id=1, name="Renewal", created_at=timestamp, updated_at=timestamp,
+                 message_text="private template"),
+        CrmEvent(id=2, name="Old event", enabled=False, created_at=timestamp, updated_at=timestamp),
+        CrmWebhookRule(name="Expiry", scope="user", event="user.expired", created_at=timestamp,
+                       updated_at=timestamp, webhooks_received=4, messages_sent=3, messages_failed=1),
+    ])
+    for i, event_id in ((1, 1), (2, None), (3, 1), (4, 2)):
+        db.add(CrmCampaign(
+            id=i, event_id=event_id, name="Reminder https://private.example", created_at=timestamp,
+            status="completed", created_by="private operator", messages_sent=i, messages_failed=1,
+            total_targets=i + 1, actions_json='[{"private":"action"}]',
+        ))
+
+
+async def check_reports(call):
+    sales = await call("get_sales_metrics", {"period": "yesterday"})
+    assert sales["currency"] == "RUB"
+    current, previous = sales["current"], sales["previous"]
+    assert previous["to"] == current["from"]
+    assert (current["revenue"], current["orders"], current["avg_order"]) == (210, 2, 105)
+    assert (previous["revenue"], previous["orders"], previous["avg_order"]) == (25, 2, 12.5)
+    assert (await call("get_sales_metrics", {"period": "today"}))["current"]["orders"] == 0
+
+    assert (await call("get_health_metrics"))["requests"] == 3
+    health = await call("get_health_metrics", {"window": "1h", "service": "bot"})
+    assert (health["requests"], health["server_errors"], health["error_rate"]) == (2, 2, 100)
+    assert health["avg_ms"] == 2500 and health["last_telemetry_at"]
+    assert "private" not in str(health)
+    empty = await call("get_health_metrics", {"service": "dashboard"})
+    assert empty["requests"] == 0 and empty["success_rate"] is None and empty["p95_ms"] is None
+
+    events = await call("list_crm_events", {"enabled": False})
+    assert [r["id"] for r in events["items"]] == [2]
+    assert "message_text" not in (await call("list_crm_events"))["items"][0]
+    runs = await call("get_crm_event_history", {"event_id": 1, "limit": 1})
+    run, = runs["items"]
+    assert (run["id"], run["total_targets"], run["messages_sent"], run["messages_failed"]) == (3, 4, 3, 1)
+    assert run["name"] == "Reminder [redacted]" and "private" not in str(run)
+    page = await call("get_crm_event_history", {"event_id": 1, "limit": 1, "before_id": runs["next_before_id"]})
+    assert [r["id"] for r in page["items"]] == [1] and page["next_before_id"] is None
+    assert [r["event_id"] for r in (await call("get_crm_event_history"))["items"]] == [2, 1, None, 1]
+    assert (await call("get_crm_event_history", {"event_id": 99}))["items"] == []
+    webhook, = (await call("list_crm_webhooks", {"enabled": True}))["items"]
+    assert (webhook["event"], webhook["webhooks_received"], webhook["messages_failed"]) == ("user.expired", 4, 1)
+    assert "actions_json" not in webhook
 
 
 @contextmanager
@@ -56,14 +134,16 @@ def test_ticket_and_aggregate_tools_over_http(tmp_path, monkeypatch):
     monkeypatch.setenv("XRAY_MCP_TOKEN", client_token)
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'mcp.sqlite'}")
     factory = async_sessionmaker(engine)
-    for module in (support, mcp_reads):
+    for module in (support, mcp_reads, mcp_reads.stats):
         monkeypatch.setattr(module, "async_session", factory)
+    monkeypatch.setattr(mcp_reads.stats, "get_rates", AsyncMock(return_value={"USD": 80, "RUB": 1}))
 
     async def seed():
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
         async with factory() as db:
             db.add_all([User(id=1, tg_id=2, email="hidden@example.org"), User(id=2, tg_id=1)])
+            seed_reports(db)
             for i, state in ((1, "in_progress"), (2, "waiting_user")):
                 db.add(
                     SupportTicket(
@@ -126,6 +206,7 @@ def test_ticket_and_aggregate_tools_over_http(tmp_path, monkeypatch):
     dashboard = FastAPI()
     dashboard.include_router(mcp_reads.router)
     dashboard.include_router(support.router)
+    dashboard.include_router(mcp_reads.stats.router)
     from dashboard.backend.auth import create_access_token
 
     operator = {"Authorization": f"Bearer {create_access_token('operator')}"}
@@ -137,12 +218,7 @@ def test_ticket_and_aggregate_tools_over_http(tmp_path, monkeypatch):
                 async with ClientSession(read, write) as session:
                     await session.initialize()
                     tools = (await session.list_tools()).tools
-                    assert {t.name for t in tools} == {
-                        "get_service_status",
-                        "get_user_counts",
-                        "get_support_queue",
-                        "get_ticket_context",
-                    }
+                    assert {t.name for t in tools} == TOOLS
                     assert all(t.annotations.readOnlyHint for t in tools)
 
                     async def call(name, args=None):
@@ -150,6 +226,14 @@ def test_ticket_and_aggregate_tools_over_http(tmp_path, monkeypatch):
                         assert not result.isError, result.content
                         return json.loads(result.content[0].text)
 
+                    await check_reports(call)
+                    for name, args in (
+                        ("get_sales_metrics", {"period": "unknown"}),
+                        ("get_health_metrics", {"service": "unknown"}),
+                        ("list_crm_events", {"limit": 51}),
+                        ("get_crm_event_history", {"event_id": 0}),
+                    ):
+                        assert (await session.call_tool(name, args)).isError
                     assert await call("get_user_counts") == {"total": 2, "active_paid": 1}
                     assert await call("get_support_queue") == {
                         "needs_reply": 1,
@@ -186,6 +270,13 @@ def test_ticket_and_aggregate_tools_over_http(tmp_path, monkeypatch):
                 assert http.get("/internal/mcp/users", headers=external).status_code == 401
                 assert http.get("/internal/mcp/users", headers=operator).status_code == 401
                 internal_auth = {"Authorization": f"Bearer {internal}"}
+                report = http.get("/api/stats/summary?period=yesterday", headers=operator).json()
+                assert report["revenue"] == {"value": 210, "prev": 25}
+                assert report["orders"] == {"value": 2, "prev": 2}
+                assert report["avg_order"] == {"value": 105, "prev": 12.5}
+                for path in ("sales", "health", "crm/events", "crm/history", "crm/webhooks"):
+                    assert http.get(f"/internal/mcp/{path}", headers=external).status_code == 401
+                assert http.get("/internal/mcp/crm/history?before_id=0", headers=internal_auth).status_code == 422
                 assert http.get("/api/support/tickets/1", headers=internal_auth).status_code in (
                     401,
                     403,
@@ -277,7 +368,7 @@ def test_proxy_host_and_origin(monkeypatch, configured, host, origin, expected):
                                json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
     assert response.status_code == expected
     if expected == 200:
-        assert len(response.json()["result"]["tools"]) == 4
+        assert {tool["name"] for tool in response.json()["result"]["tools"]} == TOOLS
 
 
 def test_server_requires_independent_tokens(monkeypatch):
