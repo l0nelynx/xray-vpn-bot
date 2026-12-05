@@ -53,24 +53,34 @@ ssh -N -L 127.0.0.1:8765:127.0.0.1:8765 operator@vpn-host
 | Tool | Result |
 | --- | --- |
 | `get_sales_metrics` | Revenue and average order value in RUB, paid order count and exact time boundaries for the selected period and the preceding window of equal length. Both windows use Dashboard's exchange rates and exclude bonus-credit payments. |
+| `get_sales_breakdown` | Daily order counts and RUB revenue for first purchases, repeat purchases and other orders included in Dashboard sales. Includes both comparison windows and days with zero orders. |
+| `get_crm_delivery_summary` | Campaign counts by status and recipient delivery outcomes grouped by event for the selected period. Optionally filter by `event_id`. |
 | `get_health_metrics` | Recorded API requests, requests per second, 4xx/5xx counts and rates, average and percentile latency in milliseconds, dropped telemetry events and the last telemetry timestamp. With zero observed requests, percentages and latencies are null. |
 | `get_service_status` | Latest API health check and timestamp for the bot, MiniApp and Dashboard. A missing check or one older than three minutes returns `unknown`. These checks cover the application APIs. Client VPN connectivity requires separate diagnostics. |
 | `list_crm_events` | Scheduled events with ID, name, enabled state, UTC schedule, last run and next run. Optionally filter by `enabled`. |
 | `get_crm_event_history` | Campaign records from Dashboard's CRM History with status, timestamps, audience size, message and perk counters. Pass an `event_id` from `list_crm_events` for one event. Omitting it includes manual campaigns. |
 | `list_crm_webhooks` | Webhook rules with trigger, enabled state and cumulative counters for webhooks received and messages sent or failed. Optionally filter by `enabled`. |
 | `get_user_counts` | Number of registered users and number with a current paid transaction according to Dashboard. |
+| `get_user_segments` | Six counts combining current paid-order status with lifetime cash purchase history. The counts sum to the registered user total at the snapshot time. |
 | `get_support_queue` | Counts of active tickets, tickets needing an operator reply, tickets waiting for the customer and closed tickets. |
 | `get_ticket_context` | Subject, status, whether the ticket owner has a current paid transaction, and up to 12 recent public messages. |
 
 Sales periods are `today`, `yesterday`, `week`, `month` (default) and `6month`. Dashboard uses its server clock. The last three periods include today and the preceding 6, 29 or 179 days respectively. Each window includes its start and excludes its end. API health accepts `1h`, `6h`, `24h` (default), `7d`, `30d` or `90d`. Omit `service` for combined traffic, or specify `bot`, `dashboard` or `miniapp`.
 
-All three CRM tools return the newest IDs first. The default page contains up to 20 items. Set `limit` to 1–50 and pass `next_before_id` as `before_id` with the same filters to read the next page. A null cursor marks the end. CRM names use the same text filter as ticket excerpts. The tools omit recipient records, message templates, action payloads and operator identities. Webhook counters cover the lifetime of a rule. Campaign history covers recorded campaigns, including in-progress runs.
+The CRM event list, campaign history and webhook list return the newest IDs first. The default page contains up to 20 items. Set `limit` to 1–50 and pass `next_before_id` as `before_id` with the same filters to read the next page. A null cursor marks the end. CRM names use the same text filter as ticket excerpts. The tools omit recipient records, message templates, action payloads and operator identities. Webhook counters cover the lifetime of a rule. Campaign history covers recorded campaigns, including in-progress runs.
+
+### Reading the analysis reports
+
+- **Users.** A cash purchase requires a confirmed or delivered order with a positive amount and a known monetary payment method. One such order establishes `confirmed` history. In its absence, an eligible order with a missing amount or an unrecognized method can yield `unknown`. Free and bonus-credit orders alone yield `none_observed`. The independent `active_paid` flag uses the same expiry and status rules as `get_user_counts`.
+- **Sales.** Both windows use order `created_at`, Dashboard rates and the same order population as `get_sales_metrics`. Purchase order is determined across the user's recorded history, including purchases before the report period. The transaction ID breaks timestamp ties. An undated cash purchase makes the earliest dated purchase ambiguous. That dated order goes into `other`, alongside free, zero-value and incomplete orders included in Dashboard sales. Bonus-credit orders are excluded throughout. Each daily category is rounded to kopecks, so summing displayed amounts can yield a rounding difference from the period total.
+- **CRM.** The summary selects campaigns by creation time and counts the delivery records available when queried. The group with `event_id: null` contains campaigns without an event link. `attempts = sent + partial + failed`; `errors = partial + failed`. The `error_rate` is a fraction or `null` for zero attempts. Skipped and pending records stay visible. A running campaign can still have recipients with no delivery record. Use the event list and campaign history to inspect a group's schedule and runs.
 
 Try these requests in a Codex chat after updating Dashboard and MCP:
 
 - “Use xray to compare this week's revenue, paid orders and average order value with the previous window.”
 - “Check the bot API over the last six hours. Show request volume, server errors and p95 latency, then check its latest health probe.”
 - “List enabled CRM events. For the renewal reminder, show the last five runs with delivery and failure counts.”
+- “For the last month, show the six user segment counts as of today, chart daily first and repeat purchases, and rank CRM events by error count and rate. Show the attempt counts beside the rates.”
 
 ## Draft a support reply
 

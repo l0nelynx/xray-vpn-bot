@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from .. import mcp_reports
 from ..database.session import async_session
 from ..mcp_access import authorized_ticket, require_mcp
 from . import stats
@@ -43,11 +44,21 @@ def excerpt(value: str) -> str:
     return " ".join(words)[:1000]
 
 
+SalesPeriod = Literal["today", "yesterday", "week", "month", "6month"]
+
+
 @router.get("/sales")
-async def sales(period: Literal["today", "yesterday", "week", "month", "6month"] = "month"):
+async def sales(period: SalesPeriod = "month"):
     rates = await stats.get_rates()
     async with async_session() as session:
         return await stats.sales_metrics(session, rates, period)
+
+
+@router.get("/sales/breakdown")
+async def sales_breakdown(period: SalesPeriod = "month"):
+    rates = await stats.get_rates()
+    async with async_session() as session:
+        return await mcp_reports.sales_breakdown(session, rates, period)
 
 
 @router.get("/health")
@@ -66,6 +77,12 @@ async def health(
 
 PageSize = Annotated[int, Query(ge=1, le=50)]
 OptionalRecordId = Annotated[int | None, Query(ge=1, le=2**63 - 1)]
+
+
+@router.get("/crm/delivery-summary")
+async def crm_delivery_summary(period: SalesPeriod = "month", event_id: OptionalRecordId = None):
+    async with async_session() as session:
+        return await mcp_reports.crm_delivery_summary(session, period, event_id)
 
 
 async def _crm_page(query, id_column, before_id, limit):
@@ -153,6 +170,12 @@ async def user_counts():
             "total": await users.count_users(session),
             "active_paid": await users.count_paid_users(session),
         }
+
+
+@router.get("/users/segments")
+async def user_segments():
+    async with async_session() as session:
+        return await mcp_reports.user_segments(session)
 
 
 @router.get("/queue")

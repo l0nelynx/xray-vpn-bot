@@ -16,6 +16,7 @@ from starlette.responses import Response
 
 RecordId = Annotated[int, Field(ge=1, le=2**63 - 1)]
 PageSize = Annotated[int, Field(ge=1, le=50)]
+SalesPeriod = Literal["today", "yesterday", "week", "month", "6month"]
 
 
 class BearerAuth:
@@ -90,10 +91,24 @@ def create_app():
 
     @server.tool(annotations=readonly)
     async def get_sales_metrics(
-        period: Literal["today", "yesterday", "week", "month", "6month"] = "month",
+        period: SalesPeriod = "month",
     ) -> dict:
         """Compare revenue in RUB, paid order count and average order value with the previous equal-length window."""
         return await read("sales", period=period)
+
+    @server.tool(annotations=readonly)
+    async def get_sales_breakdown(period: SalesPeriod = "month") -> dict:
+        """Daily first, repeat and reconciliation orders and RUB revenue, by order creation date.
+        Includes empty days and the preceding window of equal length."""
+        return await read("sales/breakdown", period=period)
+
+    @server.tool(annotations=readonly)
+    async def get_crm_delivery_summary(
+        period: SalesPeriod = "month", event_id: RecordId | None = None,
+    ) -> dict:
+        """Count campaign runs and recipient delivery outcomes by event and campaign creation period.
+        The error rate is a fraction of attempted deliveries, or null when no delivery was attempted."""
+        return await read("crm/delivery-summary", period=period, event_id=event_id)
 
     @server.tool(annotations=readonly)
     async def get_health_metrics(
@@ -134,6 +149,11 @@ def create_app():
     async def get_user_counts() -> dict:
         """Count registered users and users with a current paid transaction."""
         return await read("users")
+
+    @server.tool(annotations=readonly)
+    async def get_user_segments() -> dict:
+        """Count users by active paid transaction and lifetime evidence of a monetary purchase."""
+        return await read("users/segments")
 
     @server.tool(annotations=readonly)
     async def get_support_queue() -> dict:

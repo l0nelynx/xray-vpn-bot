@@ -24,6 +24,7 @@ from common_db.models import (
     ApiMetricMinute,
     ApiServiceStatus,
     CrmCampaign,
+    CrmCampaignDelivery,
     CrmEvent,
     CrmWebhookRule,
     SupportAttachment,
@@ -40,7 +41,7 @@ from services.mcp.server import create_app
 TOOLS = {
     "get_service_status", "get_user_counts", "get_support_queue", "get_ticket_context",
     "get_sales_metrics", "get_health_metrics", "list_crm_events", "get_crm_event_history",
-    "list_crm_webhooks",
+    "list_crm_webhooks", "get_user_segments", "get_sales_breakdown", "get_crm_delivery_summary",
 }
 
 
@@ -57,6 +58,27 @@ def seed_reports(db):
             delivery_status=1, days_ordered=1, payment_method=method, amount=amount,
         ))
     timestamp = utc_iso()
+    historical_day = (now - timedelta(days=10)).isoformat()
+    for user_id in range(3, 7):
+        db.add(User(id=user_id))
+    for order, user_id, method, amount, date, expiry in (
+        ("unknown", 2, "SBP_APAY", None, historical_day, None),
+        ("free", 3, "FREE", None, historical_day, "2099-01-01"),
+        ("old-cash", 4, "SBP_APAY", 20, (now - timedelta(days=90)).isoformat(), None),
+        ("undated-cash", 4, "SBP_APAY", 5, None, None),
+        ("prior-repeat", 4, "SBP_APAY", 9, (now - timedelta(days=40)).isoformat(), None),
+        ("repeat", 4, "TG_STARS", 20, historical_day, None),
+        ("legacy", 5, None, 10, historical_day, "2099-01-01"),
+        ("wallet", 6, "BONUS_CREDITS", 100, historical_day, None),
+        ("zero", 6, "SBP_APAY", 0, historical_day, None),
+        ("tie-a", 1, "SBP_APAY", 12, historical_day, None),
+        ("tie-b", 1, "SBP_APAY", 15, historical_day, "2099-01-01"),
+    ):
+        db.add(Transaction(
+            transaction_id=order, user_id=user_id, vless_uuid="private", order_status="confirmed",
+            delivery_status=1, days_ordered=1, payment_method=method, amount=amount,
+            created_at=date, expire_date=expiry, target_rw_id=101 if order == "tie-b" else None,
+        ))
     db.add_all([
         ApiMetricMinute(bucket_start=timestamp, service="bot", method="GET", route="/private",
                         status_code=500, request_count=2, duration_sum_ms=5000, duration_max_ms=3000,
@@ -71,10 +93,14 @@ def seed_reports(db):
     ])
     for i, event_id in ((1, 1), (2, None), (3, 1), (4, 2)):
         db.add(CrmCampaign(
-            id=i, event_id=event_id, name="Reminder https://private.example", created_at=timestamp,
-            status="completed", created_by="private operator", messages_sent=i, messages_failed=1,
+            id=i, event_id=event_id, name="Reminder https://private.example",
+            created_at=(now - timedelta(days=1 if i != 4 else 3)).isoformat(),
+            status="running" if i == 3 else "completed", created_by="private operator", messages_sent=i, messages_failed=1,
             total_targets=i + 1, actions_json='[{"private":"action"}]',
         ))
+    for campaign, status in ((1, "sent"), (1, "partial"), (1, "failed"), (3, "pending"),
+                             (3, "skipped"), (2, "skipped"), (4, "failed")):
+        db.add(CrmCampaignDelivery(campaign_id=campaign, message_status=status, error="private error"))
 
 
 async def check_reports(call):
@@ -110,6 +136,51 @@ async def check_reports(call):
     assert "actions_json" not in webhook
 
 
+async def check_analysis_reports(call):
+    segments = await call("get_user_segments")
+    counts = {(s["active_paid"], s["cash_history"]): s["users"] for s in segments["segments"]}
+    assert counts == {(active, history): 1 for active in (True, False)
+                      for history in ("none_observed", "unknown", "confirmed")}
+    users = await call("get_user_counts")
+    assert sum(counts.values()) == segments["total"] == users["total"]
+    assert sum(count for (active, _), count in counts.items() if active) == users["active_paid"]
+
+    daily = await call("get_sales_breakdown")
+    totals = await call("get_sales_metrics")
+    assert daily["currency"] == "RUB" and daily["date_field"] == "created_at"
+    for window in ("current", "previous"):
+        days = daily[window]["days"]
+        rows = [day[key] for day in days for key in ("first", "repeat", "other")]
+        assert sum(row["orders"] for row in rows) == totals[window]["orders"]
+        assert sum(row["revenue"] for row in rows) == pytest.approx(totals[window]["revenue"])
+        assert any(all(day[key]["orders"] == 0 for key in ("first", "repeat", "other")) for day in days)
+    sample_date = (datetime.now() - timedelta(days=10)).date().isoformat()
+    sample, = [day for day in daily["current"]["days"] if day["date"] == sample_date]
+    assert sample["first"] == {"orders": 1, "revenue": 12}
+    assert sample["repeat"] == {"orders": 2, "revenue": 41}
+    assert sample["other"] == {"orders": 4, "revenue": 10}
+    yesterday = await call("get_sales_breakdown", {"period": "yesterday"})
+    assert yesterday["previous"]["to"] == yesterday["current"]["from"]
+    assert len(yesterday["current"]["days"]) == len(yesterday["previous"]["days"]) == 1
+    assert yesterday["current"]["days"][0]["repeat"] == {"orders": 2, "revenue": 210}
+    assert sum(day["repeat"]["orders"] for day in daily["previous"]["days"]) == 1
+    extended = await call("get_sales_breakdown", {"period": "6month"})
+    oldest_date = (datetime.now() - timedelta(days=90)).date().isoformat()
+    oldest, = [day for day in extended["current"]["days"] if day["date"] == oldest_date]
+    assert oldest["other"] == {"orders": 1, "revenue": 20}
+
+    summary = await call("get_crm_delivery_summary", {"period": "yesterday"})
+    event, manual = summary["items"]
+    assert event["event_id"] == 1 and event["runs"] == {"running": 1, "completed": 1}
+    assert event["deliveries"] == dict(sent=1, partial=1, failed=1, skipped=1, pending=1, unknown=0)
+    assert (event["errors"], event["attempts"], event["error_rate"]) == (2, 3, pytest.approx(2 / 3))
+    assert manual["event_id"] is None and manual["attempts"] == 0 and manual["error_rate"] is None
+    filtered = await call("get_crm_delivery_summary", {"period": "yesterday", "event_id": 1})
+    assert filtered["items"] == [event]
+    assert (await call("get_crm_delivery_summary", {"event_id": 99}))["items"] == []
+    assert "private" not in str(summary)
+
+
 @contextmanager
 def serve(app):
     with socket.socket() as sock:
@@ -136,7 +207,7 @@ def test_ticket_and_aggregate_tools_over_http(tmp_path, monkeypatch):
     factory = async_sessionmaker(engine)
     for module in (support, mcp_reads, mcp_reads.stats):
         monkeypatch.setattr(module, "async_session", factory)
-    monkeypatch.setattr(mcp_reads.stats, "get_rates", AsyncMock(return_value={"USD": 80, "RUB": 1}))
+    monkeypatch.setattr(mcp_reads.stats, "get_rates", AsyncMock(return_value={"USD": 80, "RUB": 1, "STAR": 1.3}))
 
     async def seed():
         async with engine.begin() as conn:
@@ -183,6 +254,7 @@ def test_ticket_and_aggregate_tools_over_http(tmp_path, monkeypatch):
                     Transaction(
                         transaction_id="private-order",
                         user_id=1,
+                        target_rw_id=102,
                         vless_uuid="private-uuid",
                         order_status="delivered",
                         delivery_status=1,
@@ -227,14 +299,17 @@ def test_ticket_and_aggregate_tools_over_http(tmp_path, monkeypatch):
                         return json.loads(result.content[0].text)
 
                     await check_reports(call)
+                    await check_analysis_reports(call)
                     for name, args in (
                         ("get_sales_metrics", {"period": "unknown"}),
+                        ("get_sales_breakdown", {"period": "unknown"}),
+                        ("get_crm_delivery_summary", {"event_id": 0}),
                         ("get_health_metrics", {"service": "unknown"}),
                         ("list_crm_events", {"limit": 51}),
                         ("get_crm_event_history", {"event_id": 0}),
                     ):
                         assert (await session.call_tool(name, args)).isError
-                    assert await call("get_user_counts") == {"total": 2, "active_paid": 1}
+                    assert await call("get_user_counts") == {"total": 6, "active_paid": 3}
                     assert await call("get_support_queue") == {
                         "needs_reply": 1,
                         "waiting_user": 1,
@@ -274,7 +349,8 @@ def test_ticket_and_aggregate_tools_over_http(tmp_path, monkeypatch):
                 assert report["revenue"] == {"value": 210, "prev": 25}
                 assert report["orders"] == {"value": 2, "prev": 2}
                 assert report["avg_order"] == {"value": 105, "prev": 12.5}
-                for path in ("sales", "health", "crm/events", "crm/history", "crm/webhooks"):
+                for path in ("sales", "health", "crm/events", "crm/history", "crm/webhooks",
+                             "sales/breakdown", "users/segments", "crm/delivery-summary"):
                     assert http.get(f"/internal/mcp/{path}", headers=external).status_code == 401
                 assert http.get("/internal/mcp/crm/history?before_id=0", headers=internal_auth).status_code == 422
                 assert http.get("/api/support/tickets/1", headers=internal_auth).status_code in (
